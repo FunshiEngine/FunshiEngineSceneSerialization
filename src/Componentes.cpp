@@ -36,6 +36,9 @@ constexpr std::uint32_t kMarcaCollider = 0x324C4F43u;    // "COL2"
 constexpr std::uint32_t kVersionCollider = 1;
 constexpr std::uint32_t kMarcaScript = 0x31535346u;      // "FSS1"
 constexpr std::uint32_t kVersionScript = 3;
+constexpr std::uint32_t kMarcaPropiedadesEscena = 0x31505345u;  // "ESP1"
+constexpr std::uint32_t kVersionPropiedadesEscena = 1;
+constexpr std::uint32_t kLargoPropiedadesEscenaV1 = 58;
 constexpr char kMaterialV1[4] = {'F', 'M', 't', 'A'};
 constexpr char kMaterialV2[4] = {'F', 'M', 't', 'B'};
 constexpr char kMaterialV3[4] = {'F', 'M', 't', 'C'};
@@ -187,6 +190,49 @@ void leerCamara(Lector& in, CameraComponent& c) {
     c.vistaPrevia = in.booleano();
     c.proyeccion = CameraComponent::Perspectiva;
     c.tamanoOrto = 5.f;
+}
+
+// ---- PropiedadesEscena ----
+
+void escribirPropiedadesEscena(Escritor& out, const PropiedadesEscena& p) {
+    out.u32(kMarcaPropiedadesEscena);
+    out.u32(kVersionPropiedadesEscena);
+    out.u32(kLargoPropiedadesEscenaV1);
+    out.f32s(p.luzAmbiente, 3);
+    out.booleano(p.nieblaActiva);
+    out.f32s(p.nieblaColor, 3);
+    out.f32(p.nieblaInicio);
+    out.f32(p.nieblaFin);
+    out.f32s(p.gravedad, 3);
+    out.booleano(p.fondo2DPropio);
+    out.f32s(p.fondo2D, 3);
+}
+
+void leerPropiedadesEscena(Lector& in, PropiedadesEscena& p) {
+    if (in.u32() != kMarcaPropiedadesEscena) {
+        in.fallar("marca de PropiedadesEscena invalida");
+        return;
+    }
+    in.u32();  // version: los campos nuevos van al final, el largo alcanza
+    const std::uint32_t largo = in.u32();
+    if (!in.ok()) return;
+    if (largo > in.restante()) {
+        in.fallar("PropiedadesEscena mas largo que el archivo");
+        return;
+    }
+    const std::size_t fin = in.posicion() + largo;
+    if (largo >= kLargoPropiedadesEscenaV1) {
+        in.f32s(p.luzAmbiente, 3);
+        p.nieblaActiva = in.booleano();
+        in.f32s(p.nieblaColor, 3);
+        p.nieblaInicio = in.f32();
+        p.nieblaFin = in.f32();
+        in.f32s(p.gravedad, 3);
+        p.fondo2DPropio = in.booleano();
+        in.f32s(p.fondo2D, 3);
+    }
+    // Campos de una version mas nueva: se saltan.
+    if (in.ok()) in.irA(fin);
 }
 
 // ---- Light ----
@@ -646,6 +692,7 @@ const char* nombreTipoDe(const DatosComponente& datos) {
             else if constexpr (std::is_same_v<T, CubeCollider>) return "CubeCollider";
             else if constexpr (std::is_same_v<T, EsfereCollider>) return "EsfereCollider";
             else if constexpr (std::is_same_v<T, Script>) return "Script";
+            else if constexpr (std::is_same_v<T, PropiedadesEscena>) return "PropiedadesEscena";
             else static_assert(kSiempreFalso<T>, "componente sin nombre");
         },
         datos);
@@ -665,6 +712,7 @@ bool componentePorDefecto(const std::string& tipo, DatosComponente& salida) {
     else if (simple == "CubeCollider") salida = CubeCollider{};
     else if (simple == "EsfereCollider") salida = EsfereCollider{};
     else if (simple == "Script") salida = Script{};
+    else if (simple == "PropiedadesEscena") salida = PropiedadesEscena{};
     else return false;
     return true;
 }
@@ -672,7 +720,8 @@ bool componentePorDefecto(const std::string& tipo, DatosComponente& salida) {
 const std::vector<std::string>& tiposSoportados() {
     static const std::vector<std::string> tipos = {
         "Transform", "Color",  "Model",     "Material",     "SpriteRenderer", "CameraComponent",
-        "Light",     "AudioSource", "RigidBody", "CubeCollider", "EsfereCollider", "Script"};
+        "Light",     "AudioSource", "RigidBody", "CubeCollider", "EsfereCollider", "Script",
+        "PropiedadesEscena"};
     return tipos;
 }
 
@@ -685,7 +734,7 @@ const std::vector<std::string>& tiposDelMotor() {
         "MallaCollider",   "TilemapCollider", "TerrenoCollider",    "RigidBody",
         "Script",          "AudioSource",     "Musica",             "EmisorParticulas",
         "AnimadorTransform", "AnimadorEsqueletico", "InterfaceComponent", "UIComponent",
-        "InterfazGrafica"};
+        "InterfazGrafica",   "PropiedadesEscena"};
     return tipos;
 }
 
@@ -708,6 +757,7 @@ void escribirDatos(Escritor& out, const DatosComponente& datos) {
             else if constexpr (std::is_same_v<T, CubeCollider>) escribirCubo(out, d);
             else if constexpr (std::is_same_v<T, EsfereCollider>) escribirCollider(out, d.base);
             else if constexpr (std::is_same_v<T, Script>) escribirScript(out, d);
+            else if constexpr (std::is_same_v<T, PropiedadesEscena>) escribirPropiedadesEscena(out, d);
             else static_assert(kSiempreFalso<T>, "componente sin escritor");
         },
         datos);
@@ -729,6 +779,7 @@ void leerDatos(Lector& in, DatosComponente& datos) {
             else if constexpr (std::is_same_v<T, CubeCollider>) leerCubo(in, d);
             else if constexpr (std::is_same_v<T, EsfereCollider>) leerCollider(in, d.base);
             else if constexpr (std::is_same_v<T, Script>) leerScript(in, d);
+            else if constexpr (std::is_same_v<T, PropiedadesEscena>) leerPropiedadesEscena(in, d);
             else static_assert(kSiempreFalso<T>, "componente sin lector");
         },
         datos);

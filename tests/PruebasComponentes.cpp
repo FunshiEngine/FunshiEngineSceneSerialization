@@ -16,6 +16,7 @@
 
     SPDX-License-Identifier: Apache-2.0
 */
+#include <algorithm>
 #include <cstring>
 
 #include "Ayuda.h"
@@ -344,10 +345,70 @@ PRUEBA(componentes_nombres) {
     VERIFICAR_IGUAL(nombreSimpleTipo("class Transform"), std::string("Transform"));
     VERIFICAR_IGUAL(nombreSimpleTipo("struct funshi::Light"), std::string("Light"));
     VERIFICAR_IGUAL(nombreSimpleTipo("Camera"), std::string("CameraComponent"));
-    VERIFICAR_IGUAL(tiposSoportados().size(), 12u);
-    VERIFICAR_IGUAL(tiposDelMotor().size(), 29u);
+    VERIFICAR_IGUAL(tiposSoportados().size(), 13u);
+    VERIFICAR_IGUAL(tiposDelMotor().size(), 30u);
     DatosComponente d;
     VERIFICAR(!componentePorDefecto("Skybox", d));
     VERIFICAR(componentePorDefecto("class CubeCollider", d));
     VERIFICAR(std::holds_alternative<CubeCollider>(d));
+}
+
+PRUEBA(componentes_propiedades_escena_formato) {
+    PropiedadesEscena p;
+    p.luzAmbiente[1] = 0.4f;
+    p.nieblaActiva = true;
+    p.nieblaInicio = 10.f;
+    p.gravedad[1] = -3.f;
+    p.fondo2DPropio = true;
+    p.fondo2D[2] = 0.9f;
+    const Bytes b = bytesDe(p);
+    // Marca, version y largo, mas 58 bytes de datos.
+    VERIFICAR_IGUAL(b.size(), 12u + 58u);
+    Lector cabecera(b);
+    VERIFICAR_IGUAL(cabecera.u32(), 0x31505345u);
+    VERIFICAR_IGUAL(cabecera.u32(), 1u);
+    VERIFICAR_IGUAL(cabecera.u32(), 58u);
+    bool ok = false, fin = false;
+    const PropiedadesEscena leida = leerComo<PropiedadesEscena>(b, &ok, &fin);
+    VERIFICAR(ok);
+    VERIFICAR(fin);
+    VERIFICAR_IGUAL(leida.luzAmbiente[1], 0.4f);
+    VERIFICAR(leida.nieblaActiva);
+    VERIFICAR_IGUAL(leida.nieblaInicio, 10.f);
+    VERIFICAR_IGUAL(leida.gravedad[1], -3.f);
+    VERIFICAR(leida.fondo2DPropio);
+    VERIFICAR_IGUAL(leida.fondo2D[2], 0.9f);
+}
+
+PRUEBA(componentes_propiedades_escena_version_nueva) {
+    // Una version futura con 6 bytes mas: se leen los conocidos y se saltan
+    // los demas.
+    Bytes b = bytesDe(PropiedadesEscena{});
+    Escritor largo;
+    largo.u32(58u + 6u);
+    const Bytes l = largo.tomar();
+    std::copy(l.begin(), l.end(), b.begin() + 8);
+    b[4] = 2;
+    b.insert(b.end(), 6, 0xAB);
+    b.push_back(0x77);  // lo que sigue al componente
+    Lector in(b);
+    DatosComponente d = PropiedadesEscena{};
+    leerDatos(in, d);
+    VERIFICAR(in.ok());
+    VERIFICAR_IGUAL(in.restante(), 1u);
+    VERIFICAR_IGUAL(in.u8(), 0x77u);
+}
+
+PRUEBA(componentes_propiedades_escena_danado) {
+    Bytes malaMarca = bytesDe(PropiedadesEscena{});
+    malaMarca[0] = 0;
+    bool ok = true;
+    leerComo<PropiedadesEscena>(malaMarca, &ok);
+    VERIFICAR(!ok);
+
+    Bytes cortado = bytesDe(PropiedadesEscena{});
+    cortado.resize(30);
+    ok = true;
+    leerComo<PropiedadesEscena>(cortado, &ok);
+    VERIFICAR(!ok);
 }

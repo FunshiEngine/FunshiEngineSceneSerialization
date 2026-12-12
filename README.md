@@ -13,10 +13,14 @@ La usa primero FunshiEngineOpenGL y después FunshiEngineMCP, para que el format
 
 ## Qué soporta
 
-Lee y escribe 12 componentes: `Transform`, `Color`, `Model`, `Material`, `SpriteRenderer`,
-`CameraComponent`, `Light`, `AudioSource`, `RigidBody`, `CubeCollider`, `EsfereCollider` y `Script`
-(con sus campos `SerializeField`). Los demás componentes del motor se conservan como un bloque de bytes
-sin tocar, así que cargar y guardar una escena nunca pierde datos.
+Lee y escribe 13 componentes: `Transform`, `Color`, `Model`, `Material`, `SpriteRenderer`,
+`CameraComponent`, `Light`, `AudioSource`, `RigidBody`, `CubeCollider`, `EsfereCollider`, `Script`
+(con sus campos `SerializeField`) y `PropiedadesEscena`. Los demás componentes del motor se conservan
+como un bloque de bytes sin tocar, así que cargar y guardar una escena nunca pierde datos.
+
+`PropiedadesEscena` va solo en la raíz (`ObjectN0.db`) y es su último componente: luz ambiente, niebla,
+gravedad y fondo 2D. Su bloque lleva marca, versión y largo, así que los campos que agregue una versión
+nueva se saltan al leer.
 
 Igual que el motor, un objeto que no se puede leer no impide cargar el resto: queda en el árbol con
 su error y sus bytes originales, que se vuelven a escribir tal cual.

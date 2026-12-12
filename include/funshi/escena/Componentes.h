@@ -201,9 +201,26 @@ struct Script {
     std::vector<DefCampo> metadatos;
 };
 
+// Propiedades de la escena: viven solo en la raiz ("Scene", ObjectN0.db) y
+// se escriben como su ultimo componente. El bloque lleva marca, version y
+// largo, asi un lector viejo puede saltar los campos que agreguen versiones
+// nuevas.
+struct PropiedadesEscena {
+    float luzAmbiente[3] = {0.15f, 0.15f, 0.15f};
+    bool nieblaActiva = false;
+    float nieblaColor[3] = {0.78f, 0.72f, 0.60f};
+    float nieblaInicio = 22.f;
+    float nieblaFin = 95.f;
+    float gravedad[3] = {0.f, -9.81f, 0.f};
+    // En 2D, si es false, el fondo es el del perfil de apariencia del editor.
+    bool fondo2DPropio = false;
+    float fondo2D[3] = {0.1f, 0.1f, 0.1f};
+};
+
 using DatosComponente =
     std::variant<Transform, Color, Model, Material, SpriteRenderer, CameraComponent, Light,
-                 AudioSource, RigidBody, CubeCollider, EsfereCollider, Script>;
+                 AudioSource, RigidBody, CubeCollider, EsfereCollider, Script,
+                 PropiedadesEscena>;
 
 // Un componente con el nombre de tipo con que se guarda en el .db.
 struct Componente {

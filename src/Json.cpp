@@ -300,6 +300,17 @@ void visitar(Campos& c, CubeCollider& d) {
 
 void visitar(Campos& c, EsfereCollider& d) { visitarCollider(c, d.base); }
 
+void visitar(Campos& c, PropiedadesEscena& d) {
+    c.numeros("ambientLight", d.luzAmbiente, 3);
+    c.booleano("fogEnabled", d.nieblaActiva);
+    c.numeros("fogColor", d.nieblaColor, 3);
+    c.numero("fogStart", d.nieblaInicio);
+    c.numero("fogEnd", d.nieblaFin);
+    c.numeros("gravity", d.gravedad, 3);
+    c.booleano("ownBackground2D", d.fondo2DPropio);
+    c.numeros("background2D", d.fondo2D, 3);
+}
+
 // ---- Valores SerializeField de un Script ---------------------------------
 
 json valoresAJson(const std::vector<ValorCampo>& valores);
