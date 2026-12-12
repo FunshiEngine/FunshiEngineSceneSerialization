@@ -217,10 +217,71 @@ struct PropiedadesEscena {
     float fondo2D[3] = {0.1f, 0.1f, 0.1f};
 };
 
+// ---- Interfaz (Canvas) ----
+//
+// Un Canvas es un objeto con el componente Canvas; sus elementos son objetos
+// hijos (a cualquier profundidad) con RectTransformUI y un componente visual.
+// Cada bloque lleva marca, version y largo, como PropiedadesEscena, asi un
+// lector viejo salta los campos que agreguen versiones nuevas. Los colores
+// son RGBA de 0 a 1.
+
+struct Canvas {
+    // 0 Pantalla. 1 Camara y 2 Mundo quedan reservados.
+    std::uint8_t modo = 0;
+    // Orden entre canvas: el mayor se dibuja encima.
+    std::int32_t orden = 0;
+    // 0 pixeles constantes, 1 escalar con la pantalla.
+    std::uint8_t modoEscalado = 1;
+    float referencia[2] = {1920.f, 1080.f};
+    // 0 sigue al ancho, 1 al alto.
+    float mezcla = 0.5f;
+    // Con pixeles constantes.
+    float factorFijo = 1.f;
+};
+
+// Rectangulo de un elemento respecto al de su padre. Fracciones de 0 a 1
+// desde arriba a la izquierda; posicion y tamano en pixeles de referencia.
+struct RectTransformUI {
+    float anclaMin[2] = {0.5f, 0.5f};
+    float anclaMax[2] = {0.5f, 0.5f};
+    float pivote[2] = {0.5f, 0.5f};
+    float posicion[2] = {0.f, 0.f};
+    float tamano[2] = {160.f, 40.f};
+};
+
+struct ImagenUI {
+    float color[4] = {1.f, 1.f, 1.f, 1.f};
+    std::string rutaTextura;
+    // Si tapa el raton a los elementos de debajo.
+    bool bloqueaRaton = true;
+};
+
+struct PanelUI {
+    float color[4] = {0.f, 0.f, 0.f, 0.6f};
+    bool bloqueaRaton = true;
+};
+
+struct TextoUI {
+    std::string texto = "Texto";
+    float tamanoFuente = 24.f;
+    float color[4] = {1.f, 1.f, 1.f, 1.f};
+    // 0 izquierda, 1 centro, 2 derecha.
+    std::uint8_t alineacion = 1;
+    bool ajustarLinea = false;
+};
+
+struct BotonUI {
+    bool interactivo = true;
+    float colorNormal[4] = {0.22f, 0.24f, 0.28f, 1.f};
+    float colorSobre[4] = {0.30f, 0.33f, 0.38f, 1.f};
+    float colorPulsado[4] = {0.16f, 0.17f, 0.20f, 1.f};
+};
+
 using DatosComponente =
     std::variant<Transform, Color, Model, Material, SpriteRenderer, CameraComponent, Light,
                  AudioSource, RigidBody, CubeCollider, EsfereCollider, Script,
-                 PropiedadesEscena>;
+                 PropiedadesEscena, Canvas, RectTransformUI, ImagenUI, PanelUI, TextoUI,
+                 BotonUI>;
 
 // Un componente con el nombre de tipo con que se guarda en el .db.
 struct Componente {

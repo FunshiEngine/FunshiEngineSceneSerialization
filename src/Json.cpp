@@ -21,6 +21,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
+#include <cstdint>
 #include <functional>
 #include <limits>
 #include <set>
@@ -69,6 +70,17 @@ public:
               [&](const json& j) {
                   if (!esNumero(j)) return false;
                   v = static_cast<float>(j.get<double>());
+                  return true;
+              });
+    }
+
+    void entero(const char* clave, std::int32_t& v) {
+        campo(clave, "integer", [&](json& j) { j = v; },
+              [&](const json& j) {
+                  if (!j.is_number_integer()) return false;
+                  const auto x = j.get<std::int64_t>();
+                  if (x < INT32_MIN || x > INT32_MAX) return false;
+                  v = static_cast<std::int32_t>(x);
                   return true;
               });
     }
@@ -309,6 +321,57 @@ void visitar(Campos& c, PropiedadesEscena& d) {
     c.numeros("gravity", d.gravedad, 3);
     c.booleano("ownBackground2D", d.fondo2DPropio);
     c.numeros("background2D", d.fondo2D, 3);
+}
+
+// Enumerado guardado en un byte.
+void enumeradoByte(Campos& c, const char* clave, std::uint8_t& v,
+                   const std::vector<const char*>& nombres) {
+    std::int32_t x = v;
+    c.enumerado(clave, x, nombres);
+    v = static_cast<std::uint8_t>(x);
+}
+
+void visitar(Campos& c, Canvas& d) {
+    enumeradoByte(c, "renderMode", d.modo, {"screen", "camera", "world"});
+    c.entero("sortOrder", d.orden);
+    enumeradoByte(c, "scaleMode", d.modoEscalado, {"constantPixels", "scaleWithScreen"});
+    c.numeros("referenceResolution", d.referencia, 2);
+    c.numero("match", d.mezcla);
+    c.numero("scaleFactor", d.factorFijo);
+}
+
+void visitar(Campos& c, RectTransformUI& d) {
+    c.numeros("anchorMin", d.anclaMin, 2);
+    c.numeros("anchorMax", d.anclaMax, 2);
+    c.numeros("pivot", d.pivote, 2);
+    c.numeros("position", d.posicion, 2);
+    c.numeros("size", d.tamano, 2);
+}
+
+void visitar(Campos& c, ImagenUI& d) {
+    c.numeros("color", d.color, 4);
+    c.texto("texture", d.rutaTextura);
+    c.booleano("blocksPointer", d.bloqueaRaton);
+}
+
+void visitar(Campos& c, PanelUI& d) {
+    c.numeros("color", d.color, 4);
+    c.booleano("blocksPointer", d.bloqueaRaton);
+}
+
+void visitar(Campos& c, TextoUI& d) {
+    c.texto("text", d.texto);
+    c.numero("fontSize", d.tamanoFuente);
+    c.numeros("color", d.color, 4);
+    enumeradoByte(c, "alignment", d.alineacion, {"left", "center", "right"});
+    c.booleano("wrap", d.ajustarLinea);
+}
+
+void visitar(Campos& c, BotonUI& d) {
+    c.booleano("interactable", d.interactivo);
+    c.numeros("normalColor", d.colorNormal, 4);
+    c.numeros("hoverColor", d.colorSobre, 4);
+    c.numeros("pressedColor", d.colorPulsado, 4);
 }
 
 // ---- Valores SerializeField de un Script ---------------------------------
