@@ -31,7 +31,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Instalar Ninja
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
+        # El repositorio de Microsoft del runner a veces responde 403 y hace
+        # fallar apt-get update; no se usa, asi que se quita.
+        run: |
+          sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
       - name: Configurar
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DFUNSHI_ESCENA_ASAN=ON
       - name: Compilar
@@ -71,6 +76,7 @@ jobs:
           submodules: true
       - name: Instalar dependencias del motor
         run: |
+          sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
           sudo apt-get update
           sudo apt-get install -y ninja-build \
             libglfw3-dev libgl1-mesa-dev libglu1-mesa-dev libglm-dev libncurses-dev \
