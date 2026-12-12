@@ -1,0 +1,353 @@
+/*
+    FunshiEngineSceneSerialization - Formato de escena de FunshiEngine
+    Copyright 2026 Gianfranco Ivan Enrique
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    SPDX-License-Identifier: Apache-2.0
+*/
+#include <cstring>
+
+#include "Ayuda.h"
+#include "Prueba.h"
+
+using namespace funshi::escena;
+using ayuda::bytesDe;
+using ayuda::idaYVuelta;
+
+namespace {
+
+template <class T>
+T leerComo(const Bytes& b, bool* ok = nullptr, bool* fin = nullptr) {
+    DatosComponente d = T{};
+    Lector in(b);
+    leerDatos(in, d);
+    if (ok) *ok = in.ok();
+    if (fin) *fin = in.fin();
+    return std::get<T>(d);
+}
+
+void transformViejo(Escritor& out, float px) {
+    // Sin marca: pos[3], escala[3], rot[4].
+    const float pos[3] = {px, 2, 3}, esc[3] = {1, 1, 1}, rot[4] = {90, 0, 1, 0};
+    out.f32s(pos, 3);
+    out.f32s(esc, 3);
+    out.f32s(rot, 4);
+}
+
+}  // namespace
+
+PRUEBA(componentes_ida_y_vuelta_por_defecto) {
+    for (const std::string& tipo : tiposSoportados()) {
+        DatosComponente d;
+        VERIFICAR(componentePorDefecto(tipo, d));
+        if (!idaYVuelta(d)) prueba::fallar(__FILE__, __LINE__, "ida y vuelta: " + tipo);
+    }
+}
+
+PRUEBA(componentes_ida_y_vuelta_con_valores) {
+    Transform t;
+    t.posicion[0] = 1.5f;
+    t.rotacion[0] = 45.f;
+    t.rotacion[2] = 1.f;
+    t.congelarHijos = true;
+    VERIFICAR(idaYVuelta(t));
+
+    Material m;
+    m.mapaDifuso = "Texturas/pasto.png";
+    m.mapaNormal = "Texturas/pasto_n.png";
+    m.uvEscala[0] = 4.f;
+    m.uvDesplazamiento[1] = 0.25f;
+    VERIFICAR(idaYVuelta(m));
+
+    SpriteRenderer s;
+    s.textura = "Sprites/heroe.png";
+    s.filtroCercano = true;
+    VERIFICAR(idaYVuelta(s));
+
+    CameraComponent c;
+    c.proyeccion = CameraComponent::Ortografica;
+    c.tamanoOrto = 12.f;
+    c.vistaPrevia = true;
+    VERIFICAR(idaYVuelta(c));
+
+    Light l;
+    l.tipo = Light::Foco;
+    l.anguloCono = 30.f;
+    VERIFICAR(idaYVuelta(l));
+
+    AudioSource a;
+    a.clip = "Sonidos/salto.wav";
+    a.espacial = true;
+    VERIFICAR(idaYVuelta(a));
+
+    RigidBody r;
+    r.masa = 3.f;
+    r.congelarRotacion[1] = true;
+    r.sensor = true;
+    VERIFICAR(idaYVuelta(r));
+
+    CubeCollider cubo;
+    cubo.semiEjes[1] = 2.f;
+    cubo.base.desplazamiento.posicion[1] = 0.5f;
+    VERIFICAR(idaYVuelta(cubo));
+
+    EsfereCollider esfera;
+    esfera.base.radio = 2.f;
+    VERIFICAR(idaYVuelta(esfera));
+
+    VERIFICAR(idaYVuelta(Model{"Modelos/casa.obj"}));
+    Color color;
+    color.rgb[2] = 1.f;
+    VERIFICAR(idaYVuelta(color));
+}
+
+PRUEBA(componentes_formato_transform) {
+    Transform t;
+    t.posicion[0] = 1.f;
+    const Bytes b = bytesDe(t);
+    // marca + 10 floats + 1 byte
+    VERIFICAR_IGUAL(b.size(), 4u + 40u + 1u);
+    VERIFICAR_IGUAL(int(b[0]), 0x32);  // "TRF2" little-endian: 0x54524632
+    VERIFICAR_IGUAL(int(b[3]), 0x54);
+}
+
+PRUEBA(componentes_transform_viejo) {
+    Escritor out;
+    transformViejo(out, 7.f);
+    bool ok = false, fin = false;
+    const Transform t = leerComo<Transform>(out.tomar(), &ok, &fin);
+    VERIFICAR(ok && fin);
+    VERIFICAR_IGUAL(t.posicion[0], 7.f);
+    VERIFICAR_IGUAL(t.rotacion[0], 90.f);
+    VERIFICAR(!t.congelarHijos);
+}
+
+PRUEBA(componentes_material_versiones) {
+    const float ambiente[4] = {0.1f, 0.2f, 0.3f, 1}, color[4] = {1, 1, 1, 1};
+    auto base = [&](Escritor& out) {
+        out.f32s(ambiente, 4);
+        out.f32s(color, 4);
+        out.f32s(color, 4);
+        out.f32s(color, 4);
+        out.f32(16.f);
+    };
+    {  // sin marca: solo colores y brillo
+        Escritor out;
+        base(out);
+        bool ok = false, fin = false;
+        const Material m = leerComo<Material>(out.tomar(), &ok, &fin);
+        VERIFICAR(ok && fin);
+        VERIFICAR_IGUAL(m.brillo, 16.f);
+        VERIFICAR(m.mapaDifuso.empty());
+    }
+    {  // FMtA: una textura
+        Escritor out;
+        out.crudo("FMtA", 4);
+        base(out);
+        out.cadena32("a.png");
+        bool ok = false, fin = false;
+        const Material m = leerComo<Material>(out.tomar(), &ok, &fin);
+        VERIFICAR(ok && fin);
+        VERIFICAR_IGUAL(m.mapaDifuso, std::string("a.png"));
+    }
+    {  // FMtB: cuatro texturas, sin UV
+        Escritor out;
+        out.crudo("FMtB", 4);
+        base(out);
+        for (const char* r : {"d.png", "s.png", "n.png", "e.png"}) out.cadena32(r);
+        bool ok = false, fin = false;
+        const Material m = leerComo<Material>(out.tomar(), &ok, &fin);
+        VERIFICAR(ok && fin);
+        VERIFICAR_IGUAL(m.mapaEmision, std::string("e.png"));
+        VERIFICAR_IGUAL(m.uvEscala[0], 1.f);
+    }
+    {  // FMtC con escala UV 0: se lee como 1
+        Escritor out;
+        out.crudo("FMtC", 4);
+        base(out);
+        for (int i = 0; i < 4; ++i) out.cadena32("");
+        const float uv[4] = {0, 3, 0.5f, 0};
+        out.f32s(uv, 4);
+        bool ok = false, fin = false;
+        const Material m = leerComo<Material>(out.tomar(), &ok, &fin);
+        VERIFICAR(ok && fin);
+        VERIFICAR_IGUAL(m.uvEscala[0], 1.f);
+        VERIFICAR_IGUAL(m.uvEscala[1], 3.f);
+        VERIFICAR_IGUAL(m.uvDesplazamiento[0], 0.5f);
+    }
+}
+
+PRUEBA(componentes_camara_vieja) {
+    Escritor out;
+    out.f32(60.f);
+    out.f32(0.5f);
+    out.f32(500.f);
+    out.f32(2.f);
+    out.booleano(true);
+    bool ok = false, fin = false;
+    const CameraComponent c = leerComo<CameraComponent>(out.tomar(), &ok, &fin);
+    VERIFICAR(ok && fin);
+    VERIFICAR_IGUAL(c.fov, 60.f);
+    VERIFICAR(c.vistaPrevia);
+    VERIFICAR_IGUAL(c.proyeccion, std::int32_t(CameraComponent::Perspectiva));
+}
+
+PRUEBA(componentes_audio_sin_espacial) {
+    Escritor out;
+    out.cadena64("x.wav");
+    out.f32(0.5f);
+    out.booleano(true);
+    out.booleano(false);
+    bool ok = false, fin = false;
+    const AudioSource a = leerComo<AudioSource>(out.tomar(), &ok, &fin);
+    VERIFICAR(ok && fin);
+    VERIFICAR(a.repetir);
+    VERIFICAR(!a.espacial);
+}
+
+PRUEBA(componentes_rigidbody_versiones) {
+    {  // sin marca
+        Escritor out;
+        out.f32(2.f);
+        const float p[3] = {1, 2, 3}, q[4] = {0, 0, 0, 1};
+        out.f32s(p, 3);
+        out.f32s(q, 4);
+        bool ok = false, fin = false;
+        const RigidBody r = leerComo<RigidBody>(out.tomar(), &ok, &fin);
+        VERIFICAR(ok && fin);
+        VERIFICAR_IGUAL(r.masa, 2.f);
+        VERIFICAR(r.usarGravedad);
+    }
+    {  // v2: sin sensor
+        Escritor out;
+        out.u32(0x32444252u);
+        out.u32(2);
+        out.booleano(false);
+        out.f32(1.f);
+        const float p[3] = {0, 0, 0}, q[4] = {0, 0, 0, 1};
+        out.f32s(p, 3);
+        out.f32s(q, 4);
+        out.booleano(false);
+        out.f32(2.f);
+        out.f32(0.1f);
+        for (int i = 0; i < 6; ++i) out.booleano(i == 4);
+        bool ok = false, fin = false;
+        const RigidBody r = leerComo<RigidBody>(out.tomar(), &ok, &fin);
+        VERIFICAR(ok && fin);
+        VERIFICAR(!r.activo);
+        VERIFICAR(!r.usarGravedad);
+        VERIFICAR_IGUAL(r.escalaGravedad, 2.f);
+        VERIFICAR(r.congelarRotacion[1]);
+        VERIFICAR(!r.sensor);
+    }
+    {  // version desconocida
+        Escritor out;
+        out.u32(0x32444252u);
+        out.u32(9);
+        out.booleano(true);
+        bool ok = true;
+        leerComo<RigidBody>(out.tomar(), &ok);
+        VERIFICAR(!ok);
+    }
+}
+
+PRUEBA(componentes_cubo_viejo) {
+    // Sin "FCb2" ni marca de collider: radio y dos Transform viejos.
+    Escritor out;
+    out.f32(3.f);
+    transformViejo(out, 1.f);
+    transformViejo(out, 0.f);
+    bool ok = false, fin = false;
+    const CubeCollider c = leerComo<CubeCollider>(out.tomar(), &ok, &fin);
+    VERIFICAR(ok && fin);
+    VERIFICAR_IGUAL(c.semiEjes[0], 3.f);
+    VERIFICAR_IGUAL(c.semiEjes[2], 3.f);
+    VERIFICAR_IGUAL(c.base.transformPadre.posicion[0], 1.f);
+    VERIFICAR(!c.base.visible);
+}
+
+PRUEBA(componentes_script_viejo_y_nuevo) {
+    {
+        Escritor out;
+        out.cadena64("Scripts/Nave.cpp");
+        out.cadena64("Nave");
+        bool ok = false, fin = false;
+        const Script s = leerComo<Script>(out.tomar(), &ok, &fin);
+        VERIFICAR(ok && fin);
+        VERIFICAR_IGUAL(s.clase, std::string("Nave"));
+        VERIFICAR(s.valores.empty());
+    }
+    Script s;
+    s.ruta = "Scripts/Nave.cpp";
+    s.clase = "Nave";
+    s.nombreComponente = "Nave";
+    ValorCampo vida;
+    vida.nombre = "vida";
+    vida.tag = TagCampo::Entero;
+    vida.entero = 100;
+    ValorCampo puntos;
+    puntos.nombre = "puntos";
+    puntos.tag = TagCampo::Vec3s;
+    puntos.vec3s = {{1, 2, 3}, {4, 5, 6}};
+    ValorCampo arma;
+    arma.nombre = "arma";
+    arma.tag = TagCampo::Grupo;
+    ValorCampo danio;
+    danio.nombre = "danio";
+    danio.tag = TagCampo::Doble;
+    danio.doble = 2.5;
+    arma.grupo = {danio};
+    ValorCampo oleadas;
+    oleadas.nombre = "oleadas";
+    oleadas.tag = TagCampo::Grupos;
+    oleadas.grupos = {{danio}, {danio}};
+    s.valores = {vida, puntos, arma, oleadas};
+    VERIFICAR(idaYVuelta(s));
+
+    bool ok = false, fin = false;
+    const Script leido = leerComo<Script>(bytesDe(s), &ok, &fin);
+    VERIFICAR(ok && fin);
+    VERIFICAR_IGUAL(leido.valores.size(), 4u);
+    VERIFICAR_IGUAL(leido.valores[1].vec3s[1][2], 6.f);
+    VERIFICAR_IGUAL(leido.valores[3].grupos[1][0].doble, 2.5);
+    // Sin metadatos al escribir: se derivan de los valores.
+    VERIFICAR_IGUAL(leido.metadatos.size(), 4u);
+    VERIFICAR_IGUAL(leido.metadatos[2].subcampos.size(), 1u);
+}
+
+PRUEBA(componentes_script_corrupto) {
+    Escritor out;
+    out.u32(0x31535346u);
+    out.u32(3);
+    out.cadena64("a");
+    out.cadena64("A");
+    out.u32(1);
+    out.cadena32("x");
+    out.u8(99);  // tag inexistente
+    bool ok = true;
+    leerComo<Script>(out.tomar(), &ok);
+    VERIFICAR(!ok);
+}
+
+PRUEBA(componentes_nombres) {
+    VERIFICAR_IGUAL(nombreSimpleTipo("class Transform"), std::string("Transform"));
+    VERIFICAR_IGUAL(nombreSimpleTipo("struct funshi::Light"), std::string("Light"));
+    VERIFICAR_IGUAL(nombreSimpleTipo("Camera"), std::string("CameraComponent"));
+    VERIFICAR_IGUAL(tiposSoportados().size(), 12u);
+    VERIFICAR_IGUAL(tiposDelMotor().size(), 29u);
+    DatosComponente d;
+    VERIFICAR(!componentePorDefecto("Skybox", d));
+    VERIFICAR(componentePorDefecto("class CubeCollider", d));
+    VERIFICAR(std::holds_alternative<CubeCollider>(d));
+}
