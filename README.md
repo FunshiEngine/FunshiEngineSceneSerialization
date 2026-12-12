@@ -31,7 +31,7 @@ su error y sus bytes originales, que se vuelven a escribir tal cual.
 include(FetchContent)
 FetchContent_Declare(funshi_escena
     GIT_REPOSITORY https://github.com/FunshiEngine/funshienginesceneserialization.git
-    GIT_TAG v0.0.01)
+    GIT_TAG v0.0.02)
 FetchContent_MakeAvailable(funshi_escena)
 target_link_libraries(mi_programa PRIVATE funshi::escena)
 ```
