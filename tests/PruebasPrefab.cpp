@@ -89,3 +89,19 @@ PRUEBA(prefab_rechaza_opacos_y_rotos) {
 
     VERIFICAR(!leerPrefab(Bytes{1, 2, 3}).ok());
 }
+
+PRUEBA(prefab_rutas_de_assets_relativas) {
+    NodoEscena nodo;
+    nodo.objeto = objetoNuevo(0, "Arbol");
+    Model modelo;
+    modelo.ruta = "/p/srcDemo/arbol.obj";
+    nodo.objeto.agregar(modelo);
+    Resultado<Bytes> bytes = escribirPrefab(nodo, "/p/srcDemo");
+    VERIFICAR_OK(bytes);
+    if (!bytes.ok()) return;
+    const std::string crudo(bytes->begin(), bytes->end());
+    VERIFICAR(crudo.find("/p/srcDemo") == std::string::npos);
+    Resultado<NodoEscena> leido = leerPrefab(*bytes, "/p/srcDemo");
+    VERIFICAR_OK(leido);
+    if (leido.ok()) VERIFICAR_IGUAL(leido->objeto.datos<Model>()->ruta, std::string("/p/srcDemo/arbol.obj"));
+}

@@ -29,7 +29,7 @@ constexpr std::uint32_t kVersionPrefab = 1;
 constexpr std::uint32_t kMarcaTag = 0x31474154u;
 constexpr std::uint32_t kVersionTag = 1;
 
-Estado escribirArbol(const NodoEscena& nodo, Escritor& out) {
+Estado escribirArbol(const NodoEscena& nodo, Escritor& out, const std::string& raizAssets) {
     if (!nodo.cargado())
         return Estado::fallo("el objeto " + std::to_string(nodo.objeto.id) +
                              " no se pudo cargar: " + nodo.errorCarga);
@@ -38,6 +38,7 @@ Estado escribirArbol(const NodoEscena& nodo, Escritor& out) {
         return Estado::fallo("el objeto " + std::to_string(o.id) + " tiene un componente " +
                              o.primerTipoOpaco + " que la biblioteca todavia no sabe leer");
     o.sincronizarColliders();
+    relativizarRutasDeAssets(o, raizAssets);
 
     out.booleano(o.activo);
     out.i32(o.id);
@@ -54,7 +55,7 @@ Estado escribirArbol(const NodoEscena& nodo, Escritor& out) {
     }
     out.u32(static_cast<std::uint32_t>(nodo.hijos.size()));
     for (const NodoEscena& hijo : nodo.hijos) {
-        Estado estado = escribirArbol(hijo, out);
+        Estado estado = escribirArbol(hijo, out, raizAssets);
         if (!estado.ok()) return estado;
     }
     return Estado::correcto();
@@ -134,18 +135,23 @@ bool leerArbol(Lector& in, NodoEscena& nodo, std::size_t profundidad) {
     return true;
 }
 
+void absolutizarArbol(NodoEscena& nodo, const std::string& raizAssets) {
+    absolutizarRutasDeAssets(nodo.objeto, raizAssets);
+    for (NodoEscena& hijo : nodo.hijos) absolutizarArbol(hijo, raizAssets);
+}
+
 }  // namespace
 
-Resultado<Bytes> escribirPrefab(const NodoEscena& nodo) {
+Resultado<Bytes> escribirPrefab(const NodoEscena& nodo, const std::string& raizAssets) {
     Escritor out;
     out.u32(kMarcaPrefab);
     out.u32(kVersionPrefab);
-    Estado estado = escribirArbol(nodo, out);
+    Estado estado = escribirArbol(nodo, out, raizAssets);
     if (!estado.ok()) return Resultado<Bytes>::fallo(estado.error());
     return out.tomar();
 }
 
-Resultado<NodoEscena> leerPrefab(const Bytes& datos) {
+Resultado<NodoEscena> leerPrefab(const Bytes& datos, const std::string& raizAssets) {
     Lector in(datos);
     const std::uint32_t marca = in.u32();
     const std::uint32_t version = in.u32();
@@ -153,6 +159,7 @@ Resultado<NodoEscena> leerPrefab(const Bytes& datos) {
         return Resultado<NodoEscena>::fallo("no es un prefab del motor (marca o version)");
     NodoEscena nodo;
     if (!leerArbol(in, nodo, 0)) return Resultado<NodoEscena>::fallo("prefab: " + in.error());
+    absolutizarArbol(nodo, raizAssets);
     return nodo;
 }
 

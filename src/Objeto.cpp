@@ -18,6 +18,8 @@
 */
 #include "funshi/escena/Objeto.h"
 
+#include "funshi/escena/Manifiesto.h"
+
 #include <algorithm>
 #include <cstring>
 
@@ -208,6 +210,40 @@ Objeto objetoNuevo(std::int32_t id, const std::string& nombre) {
     o.ponerNombre(nombre);
     o.agregar(Transform{});
     return o;
+}
+
+namespace {
+
+template <class F>
+void paraCadaRutaDeAsset(Objeto& objeto, F&& f) {
+    for (Componente& c : objeto.componentes) {
+        if (auto* m = std::get_if<Model>(&c.datos)) {
+            f(m->ruta);
+        } else if (auto* mat = std::get_if<Material>(&c.datos)) {
+            f(mat->mapaDifuso);
+            f(mat->mapaEspecular);
+            f(mat->mapaNormal);
+            f(mat->mapaEmision);
+        } else if (auto* s = std::get_if<SpriteRenderer>(&c.datos)) {
+            f(s->textura);
+        } else if (auto* a = std::get_if<AudioSource>(&c.datos)) {
+            f(a->clip);
+        } else if (auto* sc = std::get_if<Script>(&c.datos)) {
+            f(sc->ruta);
+        }
+    }
+}
+
+}  // namespace
+
+void absolutizarRutasDeAssets(Objeto& objeto, const std::string& raizAssets) {
+    if (raizAssets.empty()) return;
+    paraCadaRutaDeAsset(objeto, [&](std::string& r) { r = absolutizarRuta(r, raizAssets); });
+}
+
+void relativizarRutasDeAssets(Objeto& objeto, const std::string& raizAssets) {
+    if (raizAssets.empty()) return;
+    paraCadaRutaDeAsset(objeto, [&](std::string& r) { r = relativizarRuta(r, raizAssets); });
 }
 
 }  // namespace funshi::escena

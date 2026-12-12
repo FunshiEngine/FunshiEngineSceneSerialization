@@ -57,8 +57,9 @@ if (casa.ok()) {
 Estado guardado = escena.guardar(rutas);
 ```
 
-Pasá siempre la raíz de assets del proyecto: sin ella, las rutas relativas del manifiesto reemplazan a
-las absolutas de los `.db` al cargar.
+Pasá siempre la raíz de assets del proyecto. Igual que el motor, los `.db`, el manifiesto y los `.prefab`
+guardan las rutas de assets relativas a ella, y la biblioteca las devuelve absolutas al cargar. Sin la
+raíz, las rutas quedan tal como están en disco.
 
 `funshi/escena/Json.h` convierte objetos y componentes a JSON y aplica cambios desde JSON, con las
 mismas claves que FunshiEngineCLI.

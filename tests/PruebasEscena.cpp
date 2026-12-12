@@ -225,3 +225,50 @@ PRUEBA(escena_bandera_editor) {
     VERIFICAR(!estadoEditor(dir.str()).cambiosSinGuardar);
     VERIFICAR(!fs::exists(bandera));
 }
+
+// Como el motor v0.6.3: las rutas de assets van relativas en el .db y vuelven
+// absolutas al cargar con la misma raiz.
+PRUEBA(escena_rutas_de_assets_relativas_en_el_db) {
+    ayuda::CarpetaTemporal dir;
+    const RutasEscena rutas = RutasEscena::desdeMemoria(dir.str());
+    OpcionesEscena opciones;
+    opciones.raizAssets = "/proyecto/srcDemo";
+    Escena e = Escena::nueva(opciones);
+    Resultado<NodoEscena*> casa = e.crear("Casa");
+    VERIFICAR_OK(casa);
+    if (!casa.ok()) return;
+    Model modelo;
+    modelo.ruta = "/proyecto/srcDemo/Modelos/casa.obj";
+    (*casa)->objeto.agregar(modelo);
+    Material material;
+    material.mapaNormal = "/proyecto/srcDemo/Texturas/n.png";
+    material.mapaDifuso = "/otra/parte/d.png";  // fuera de la raiz: queda igual
+    (*casa)->objeto.agregar(material);
+    AudioSource audio;
+    audio.clip = "/proyecto/srcDemo/Sonidos/a.wav";
+    (*casa)->objeto.agregar(audio);
+    const std::int32_t id = (*casa)->objeto.id;
+    VERIFICAR_OK(e.guardar(rutas));
+
+    const std::string db = leerTexto(rutas.objeto(id));
+    VERIFICAR(db.find("Modelos/casa.obj") != std::string::npos);
+    VERIFICAR(db.find("/proyecto/srcDemo") == std::string::npos);
+    VERIFICAR(db.find("/otra/parte/d.png") != std::string::npos);
+    // En memoria no cambio nada.
+    VERIFICAR_IGUAL((*casa)->objeto.datos<Model>()->ruta, std::string("/proyecto/srcDemo/Modelos/casa.obj"));
+
+    Resultado<Escena> cargada = Escena::cargar(rutas, opciones);
+    VERIFICAR_OK(cargada);
+    if (!cargada.ok()) return;
+    const NodoEscena* nodo = cargada->buscar(id);
+    VERIFICAR(nodo != nullptr);
+    if (!nodo) return;
+    VERIFICAR_IGUAL(nodo->objeto.datos<Model>()->ruta, std::string("/proyecto/srcDemo/Modelos/casa.obj"));
+    VERIFICAR_IGUAL(nodo->objeto.datos<Material>()->mapaNormal, std::string("/proyecto/srcDemo/Texturas/n.png"));
+    VERIFICAR_IGUAL(nodo->objeto.datos<Material>()->mapaDifuso, std::string("/otra/parte/d.png"));
+    VERIFICAR_IGUAL(nodo->objeto.datos<AudioSource>()->clip, std::string("/proyecto/srcDemo/Sonidos/a.wav"));
+
+    // Sin cambios, guardar de nuevo deja los mismos bytes.
+    VERIFICAR_OK(cargada->guardar(rutas));
+    VERIFICAR_IGUAL(leerTexto(rutas.objeto(id)), db);
+}

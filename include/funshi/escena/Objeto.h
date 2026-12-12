@@ -93,6 +93,13 @@ inline Resultado<Objeto> leerObjeto(const Bytes& datos) {
 // Escribe un ObjectN<id>.db. Sincroniza antes los colliders.
 Bytes escribirObjeto(const Objeto& objeto);
 
+// Rutas de assets de los componentes (Model, Material, SpriteRenderer,
+// AudioSource y Script). El motor las guarda en el .db relativas a la raiz de
+// assets y las absolutiza al leer; la biblioteca hace lo mismo para que en
+// memoria haya las mismas rutas que en el editor. Con la raiz vacia no cambian.
+void absolutizarRutasDeAssets(Objeto& objeto, const std::string& raizAssets);
+void relativizarRutasDeAssets(Objeto& objeto, const std::string& raizAssets);
+
 // Objeto nuevo con los valores por defecto del motor (activo, tam 1, un
 // Transform y tag "Untagged").
 Objeto objetoNuevo(std::int32_t id, const std::string& nombre);

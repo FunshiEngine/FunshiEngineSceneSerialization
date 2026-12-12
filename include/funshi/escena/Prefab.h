@@ -31,11 +31,13 @@ namespace funshi::escena {
 // Error si algun objeto del arbol no se pudo cargar o tiene componentes que
 // la biblioteca no conoce: sus bytes opacos traen prefijos de 8 bytes y no se
 // pueden pasar al formato del prefab.
-Resultado<Bytes> escribirPrefab(const NodoEscena& nodo);
+// Con `raizAssets`, las rutas de assets se guardan relativas a ella, como el
+// motor; al leer se vuelven a absolutizar.
+Resultado<Bytes> escribirPrefab(const NodoEscena& nodo, const std::string& raizAssets = {});
 
 // Lee un .prefab. Como el motor al instanciar, los objetos vuelven con id 0
 // (Escena::insertar les da uno libre).
-Resultado<NodoEscena> leerPrefab(const Bytes& datos);
+Resultado<NodoEscena> leerPrefab(const Bytes& datos, const std::string& raizAssets = {});
 
 }  // namespace funshi::escena
 

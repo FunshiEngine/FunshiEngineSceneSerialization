@@ -142,6 +142,10 @@ Resultado<Escena> Escena::cargar(const RutasEscena& rutas, const OpcionesEscena&
                             " raices; el motor se queda con la ultima");
 
     e.raiz_ = cargarNodo(indice.raices.back(), rutas, e.avisos_);
+    // Como el deserialize de cada componente: rutas del .db contra la raiz.
+    recorrer(*e.raiz_, [&opciones](NodoEscena& nodo) {
+        if (nodo.cargado()) absolutizarRutasDeAssets(nodo.objeto, opciones.raizAssets);
+    });
 
     // Manifiesto: tolerante como el motor; si falla se usan las rutas del .db.
     Bytes json;
@@ -188,6 +192,7 @@ Estado Escena::guardar(const RutasEscena& rutas) {
                 copia.transformOrigen = *transformPadre;
             else
                 copia.transformOrigen.reset();
+            relativizarRutasDeAssets(copia, opciones_.raizAssets);
             if (!escribirArchivoAtomico(rutas.objeto(nodo.objeto.id), escribirObjeto(copia), &error))
                 return Estado::fallo(error);
         } else if (nodo.archivoExistia) {
