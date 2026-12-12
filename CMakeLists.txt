@@ -17,7 +17,7 @@
 
 cmake_minimum_required(VERSION 3.16)
 
-project(FunshiEngineSceneSerialization VERSION 0.1.0 LANGUAGES CXX)
+project(FunshiEngineSceneSerialization VERSION 0.0.01 LANGUAGES CXX)
 
 # Por defecto se compilan las pruebas solo cuando este es el proyecto
 # principal; dentro de otro proyecto (el motor, el MCP) no.
