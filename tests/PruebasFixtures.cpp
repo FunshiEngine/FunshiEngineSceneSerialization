@@ -54,6 +54,28 @@ void copiarArbol(const fs::path& origen, const fs::path& destino) {
     fs::copy(origen, destino, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
 }
 
+std::string hex(const Bytes& b, std::size_t desde, std::size_t hasta) {
+    static const char* d = "0123456789abcdef";
+    std::string s;
+    for (std::size_t i = desde; i < hasta && i < b.size(); ++i) {
+        const auto v = static_cast<unsigned char>(b[i]);
+        s += d[v >> 4];
+        s += d[v & 15];
+        s += ' ';
+    }
+    return s;
+}
+
+// Primer byte distinto, con contexto, para entender el fallo desde el log.
+std::string diferencia(const Bytes& motor, const Bytes& biblioteca) {
+    std::size_t i = 0;
+    while (i < motor.size() && i < biblioteca.size() && motor[i] == biblioteca[i]) ++i;
+    const std::size_t desde = i > 24 ? i - 24 : 0;
+    return "  tamanos: motor " + std::to_string(motor.size()) + ", biblioteca " +
+           std::to_string(biblioteca.size()) + "; primer byte distinto: " + std::to_string(i) +
+           "\n  motor:      " + hex(motor, desde, i + 40) + "\n  biblioteca: " + hex(biblioteca, desde, i + 40);
+}
+
 fs::path carpetaFixtures() {
     if (const char* env = std::getenv("FUNSHI_ESCENA_FIXTURES"); env && *env) return fs::u8path(env);
     return fs::u8path(FUNSHI_ESCENA_FIXTURES);
@@ -135,8 +157,15 @@ PRUEBA(fixtures_del_motor) {
         VERIFICAR_OK(escena->guardar(rutas));
         const RutasEscena originales = RutasEscena::desdeMemoria(memoria.u8string());
         for (std::int32_t id : escena->ids()) {
-            if (leer(rutas.objeto(id)) != leer(originales.objeto(id)))
-                prueba::fallar(__FILE__, __LINE__, nombre + ": ObjectN" + std::to_string(id) + ".db cambio");
+            const Bytes nuevo = leer(rutas.objeto(id));
+            const Bytes original = leer(originales.objeto(id));
+            if (nuevo != original) {
+                const NodoEscena* nodo = escena->buscar(id);
+                prueba::fallar(__FILE__, __LINE__,
+                               nombre + ": ObjectN" + std::to_string(id) + ".db cambio\n" +
+                                   diferencia(original, nuevo) + "\n  objeto: " +
+                                   (nodo ? objetoAJson(nodo->objeto).dump() : std::string("?")));
+            }
         }
         if (leer(rutas.indice()) != leer(originales.indice()))
             prueba::fallar(__FILE__, __LINE__, nombre + ": el indice cambio");
