@@ -54,8 +54,17 @@ PRUEBA(escena_guardar_y_cargar) {
     Escena e = escenaDePrueba();
     VERIFICAR_OK(e.guardar(rutas));
 
-    VERIFICAR_IGUAL(leerTexto(rutas.indice()),
-                    std::string("ObjectN0.db\n=>\nObjectN1.db\nObjectN2.db\n=>\nObjectN3.db\n<=\n<=\n"));
+    // El indice se escribe en modo texto, como el motor: en Windows cada
+    // linea termina en \r\n.
+#ifdef _WIN32
+    const std::string fin = "\r\n";
+#else
+    const std::string fin = "\n";
+#endif
+    std::string esperado;
+    for (const char* linea : {"ObjectN0.db", "=>", "ObjectN1.db", "ObjectN2.db", "=>", "ObjectN3.db", "<=", "<="})
+        esperado += std::string(linea) + fin;
+    VERIFICAR_IGUAL(leerTexto(rutas.indice()), esperado);
     VERIFICAR(fs::exists(rutas.objeto(3)));
     VERIFICAR(fs::exists(rutas.manifiesto()));
 

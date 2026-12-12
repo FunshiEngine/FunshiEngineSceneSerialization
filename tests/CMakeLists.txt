@@ -32,5 +32,7 @@ target_compile_definitions(funshi_escena_pruebas PRIVATE
     FUNSHI_ESCENA_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 if(MSVC)
     target_compile_options(funshi_escena_pruebas PRIVATE /W4 /utf-8)
+    # std::getenv es estandar; MSVC lo marca como inseguro (C4996).
+    target_compile_definitions(funshi_escena_pruebas PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 add_test(NAME funshi_escena_pruebas COMMAND funshi_escena_pruebas)
