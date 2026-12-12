@@ -21,7 +21,8 @@
 get_property(_funshi_generador_listo GLOBAL PROPERTY FUNSHI_GENERADOR_ESCENAS)
 if(NOT _funshi_generador_listo)
     set_property(GLOBAL PROPERTY FUNSHI_GENERADOR_ESCENAS TRUE)
-    set(FUNSHI_GENERADOR_DIR "${CMAKE_CURRENT_LIST_DIR}")
-    cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL
-        include "${CMAKE_CURRENT_LIST_DIR}/AgregarGenerador.cmake")
+    # Los argumentos de un DEFER se evaluan al ejecutarse la llamada, cuando
+    # CMAKE_CURRENT_LIST_DIR ya es la carpeta del motor: la ruta se fija ahora.
+    cmake_language(EVAL CODE
+        "cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL include [[${CMAKE_CURRENT_LIST_DIR}/AgregarGenerador.cmake]])")
 endif()

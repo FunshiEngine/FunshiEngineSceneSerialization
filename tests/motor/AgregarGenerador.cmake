@@ -15,7 +15,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-add_executable(generar-escenas "${FUNSHI_GENERADOR_DIR}/GenerarEscenas.cpp")
+add_executable(generar-escenas "${CMAKE_CURRENT_LIST_DIR}/GenerarEscenas.cpp")
 target_include_directories(generar-escenas PRIVATE
     ${SRC_DIR}
     ${CMAKE_SOURCE_DIR}/External
