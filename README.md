@@ -1,10 +1,82 @@
 # FunshiEngineSceneSerialization
 
-Biblioteca C++17 que lee y escribe el formato de escena de FunshiEngine (el indice
-`SceneBBDDObjetos.txt`, los binarios `Scene/ObjectN<id>.db`, el manifiesto `SceneSceneAssets.json` y los
-`.prefab`) sin nada de runtime: sin OpenGL, fisica, audio ni carga de mallas.
+Biblioteca C++17 que lee y escribe el formato de escena de FunshiEngine sin nada de runtime: sin OpenGL,
+física, audio ni carga de mallas. Sigue byte a byte el formato que escribe FunshiEngineOpenGL v0.6.3:
 
-La comparten los motores (FunshiEngineOpenGL, Vulkan, DirectX, Kromax), FunshiEngineCLI y FunshiEngineMCP,
-para que el formato viva en un solo lugar.
+- el índice `Memory/Binarios/SceneBBDDObjetos.txt`;
+- un binario por objeto en `Memory/Binarios/Scene/ObjectN<id>.db`;
+- el manifiesto `Memory/Binarios/SceneSceneAssets.json`, con rutas relativas a la raíz de assets;
+- los `.prefab`;
+- la bandera `Memory/.editor_dirty` del editor.
 
-Estado: en diseño.
+La usa primero FunshiEngineOpenGL y después FunshiEngineMCP, para que el formato viva en un solo lugar.
+
+## Qué soporta
+
+Lee y escribe 12 componentes: `Transform`, `Color`, `Model`, `Material`, `SpriteRenderer`,
+`CameraComponent`, `Light`, `AudioSource`, `RigidBody`, `CubeCollider`, `EsfereCollider` y `Script`
+(con sus campos `SerializeField`). Los demás componentes del motor se conservan como un bloque de bytes
+sin tocar, así que cargar y guardar una escena nunca pierde datos.
+
+Igual que el motor, un objeto que no se puede leer no impide cargar el resto: queda en el árbol con
+su error y sus bytes originales, que se vuelven a escribir tal cual.
+
+## Uso
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(funshi_escena
+    GIT_REPOSITORY https://github.com/FunshiEngine/funshienginesceneserialization.git
+    GIT_TAG v0.1.0)
+FetchContent_MakeAvailable(funshi_escena)
+target_link_libraries(mi_programa PRIVATE funshi::escena)
+```
+
+Si el proyecto ya tiene el target `nlohmann_json::nlohmann_json`, la biblioteca lo usa; si no, descarga
+nlohmann/json 3.11.3.
+
+```cpp
+#include "funshi/escena/Escena.h"
+using namespace funshi::escena;
+
+const RutasEscena rutas = RutasEscena::desdeMemoria("MiJuego/Memory");
+OpcionesEscena opciones;
+opciones.raizAssets = "MiJuego/srcDemo";  // la raíz de assets del proyecto
+
+Resultado<Escena> cargada = Escena::cargar(rutas, opciones);
+if (!cargada.ok()) { /* cargada.error() */ }
+// Sin índice la escena queda vacía, sin raíz: se empieza una nueva.
+Escena escena = cargada->vacia() ? Escena::nueva(opciones) : std::move(*cargada);
+
+Resultado<NodoEscena*> casa = escena.crear("Casa");
+if (casa.ok()) {
+    Light luz;
+    luz.tipo = Light::Puntual;
+    (*casa)->objeto.agregar(luz);
+}
+Estado guardado = escena.guardar(rutas);
+```
+
+Pasá siempre la raíz de assets del proyecto: sin ella, las rutas relativas del manifiesto reemplazan a
+las absolutas de los `.db` al cargar.
+
+`funshi/escena/Json.h` convierte objetos y componentes a JSON y aplica cambios desde JSON, con las
+mismas claves que FunshiEngineCLI.
+
+## Compilar y probar
+
+```sh
+cmake -B build -DFUNSHI_ESCENA_ASAN=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+El CI corre las pruebas en Linux (GCC con ASan y UBSan) y en Windows (MSVC). Un tercer trabajo compila
+FunshiEngineOpenGL con `tests/motor/GenerarEscenas.cpp`, genera escenas con el motor real y comprueba
+que la biblioteca las lee sin avisos, las reescribe con los mismos bytes y usa los mismos valores por
+defecto que el motor. Para correr esas pruebas con escenas propias, apuntá `FUNSHI_ESCENA_FIXTURES` a la
+carpeta generada.
+
+## Licencia
+
+Apache 2.0. Ver [LICENSE](LICENSE).

@@ -1,0 +1,104 @@
+# FunshiEngineSceneSerialization - Formato de escena de FunshiEngine
+# Copyright 2026 Gianfranco Ivan Enrique
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# SPDX-License-Identifier: Apache-2.0
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # Pruebas con AddressSanitizer y UBSan en Linux.
+  linux:
+    name: Linux (GCC, ASan + UBSan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configurar
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DFUNSHI_ESCENA_ASAN=ON
+      - name: Compilar
+        run: cmake --build build
+      - name: Probar
+        run: ctest --test-dir build --output-on-failure
+
+  windows:
+    name: Windows (MSVC)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar
+        run: cmake -B build
+      - name: Compilar
+        run: cmake --build build --config Release
+      - name: Probar
+        run: ctest --test-dir build -C Release --output-on-failure
+
+  # Escenas escritas por el motor real: se compila FunshiEngineOpenGL con el
+  # generador de tests/motor inyectado, se generan las escenas y la biblioteca
+  # tiene que leerlas y reescribirlas con los mismos bytes.
+  motor:
+    name: Escenas del motor (FunshiEngineOpenGL v0.6.3)
+    runs-on: ubuntu-latest
+    env:
+      MOTOR_VERSION: v0.6.3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: biblioteca
+      - uses: actions/checkout@v4
+        with:
+          repository: FunshiEngine/funshiengineopengl
+          ref: ${{ env.MOTOR_VERSION }}
+          path: motor
+          submodules: true
+      - name: Instalar dependencias del motor
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build \
+            libglfw3-dev libgl1-mesa-dev libglu1-mesa-dev libglm-dev libncurses-dev \
+            libassimp-dev libbullet-dev libasound2-dev libxrandr-dev libxi-dev
+      - name: Configurar el motor con el generador
+        run: >
+          cmake -B build-motor -S motor/FunshiEngineGL -G Ninja
+          -DCMAKE_BUILD_TYPE=Release -DENABLE_ASAN=OFF
+          -DCMAKE_PROJECT_INCLUDE=${{ github.workspace }}/biblioteca/tests/motor/Inyectar.cmake
+      - name: Compilar el generador
+        run: cmake --build build-motor --target generar-escenas
+      - name: Generar escenas
+        run: |
+          GEN=$(find build-motor -type f -name generar-escenas -perm -u+x | head -1)
+          "$GEN" "${{ github.workspace }}/escenas"
+          find "${{ github.workspace }}/escenas" -type f | sort
+      - name: Compilar la biblioteca
+        run: |
+          cmake -B build -S biblioteca -G Ninja -DCMAKE_BUILD_TYPE=Debug -DFUNSHI_ESCENA_ASAN=ON
+          cmake --build build
+      - name: Probar contra las escenas del motor
+        env:
+          FUNSHI_ESCENA_FIXTURES: ${{ github.workspace }}/escenas
+        run: ctest --test-dir build --output-on-failure -V
+      - name: Guardar las escenas generadas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: escenas-motor
+          path: escenas
+          if-no-files-found: ignore

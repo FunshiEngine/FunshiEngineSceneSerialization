@@ -1,0 +1,91 @@
+/*
+    FunshiEngineSceneSerialization - Formato de escena de FunshiEngine
+    Copyright 2026 Gianfranco Ivan Enrique
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    SPDX-License-Identifier: Apache-2.0
+*/
+#include "Prueba.h"
+#include "funshi/escena/Prefab.h"
+
+using namespace funshi::escena;
+
+PRUEBA(prefab_ida_y_vuelta) {
+    NodoEscena casa;
+    casa.objeto = objetoNuevo(5, "Casa");
+    casa.objeto.datos<Transform>()->posicion[0] = 3.f;
+    casa.objeto.agregar(Model{"Modelos/casa.obj"});
+    casa.objeto.tag = "Edificio";
+    NodoEscena puerta;
+    puerta.objeto = objetoNuevo(6, "Puerta");
+    puerta.objeto.agregar(CubeCollider{});
+    casa.hijos.push_back(puerta);
+
+    Resultado<Bytes> b = escribirPrefab(casa);
+    VERIFICAR_OK(b);
+    if (!b.ok()) return;
+    // "PRAB" y version 1.
+    VERIFICAR_IGUAL(int((*b)[0]), 0x50);
+    VERIFICAR_IGUAL(int((*b)[4]), 1);
+
+    Resultado<NodoEscena> leido = leerPrefab(*b);
+    VERIFICAR_OK(leido);
+    if (!leido.ok()) return;
+    VERIFICAR_IGUAL(leido->objeto.id, 0);  // el motor descarta los ids
+    VERIFICAR_IGUAL(leido->objeto.nombre(), std::string("Casa"));
+    VERIFICAR_IGUAL(leido->objeto.tag, std::string("Edificio"));
+    VERIFICAR_IGUAL(leido->objeto.componentes.size(), 2u);
+    VERIFICAR_IGUAL(leido->objeto.datos<Transform>()->posicion[0], 3.f);
+    VERIFICAR_IGUAL(leido->hijos.size(), 1u);
+    VERIFICAR(leido->hijos[0].objeto.datos<CubeCollider>() != nullptr);
+}
+
+PRUEBA(prefab_sin_transform_trae_uno) {
+    Escritor out;
+    out.u32(0x42415250u);
+    out.u32(1);
+    out.booleano(true);
+    out.i32(9);
+    out.i32(1);
+    char nombre[25] = "Luz";
+    out.crudo(nombre, 25);
+    out.u32(0x31474154u);
+    out.u32(1);
+    out.cadena32("Untagged");
+    out.u32(1);
+    out.cadena32("Light");
+    escribirDatos(out, Light{});
+    out.u32(0);
+    Resultado<NodoEscena> r = leerPrefab(out.tomar());
+    VERIFICAR_OK(r);
+    if (!r.ok()) return;
+    VERIFICAR(r->objeto.datos<Transform>() != nullptr);
+    VERIFICAR(r->objeto.datos<Light>() != nullptr);
+}
+
+PRUEBA(prefab_rechaza_opacos_y_rotos) {
+    NodoEscena n;
+    n.objeto = objetoNuevo(1, "Cielo");
+    n.objeto.cantidadOpacos = 1;
+    n.objeto.primerTipoOpaco = "Skybox";
+    Resultado<Bytes> b = escribirPrefab(n);
+    VERIFICAR(!b.ok());
+    if (!b.ok()) VERIFICAR(b.error().find("Skybox") != std::string::npos);
+
+    NodoEscena roto;
+    roto.errorCarga = "x";
+    VERIFICAR(!escribirPrefab(roto).ok());
+
+    VERIFICAR(!leerPrefab(Bytes{1, 2, 3}).ok());
+}
