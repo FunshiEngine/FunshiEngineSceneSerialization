@@ -109,6 +109,13 @@ RutasEscena RutasEscena::desdeMemoria(const std::string& carpetaMemory) {
     return r;
 }
 
+RutasEscena RutasEscena::desdePrefijo(const std::string& carpetaMemory,
+                                      const std::string& prefijoRelativo) {
+    RutasEscena r;
+    r.prefijo = carpetaMemory + "/" + prefijoRelativo;
+    return r;
+}
+
 std::string RutasEscena::objeto(std::int32_t id) const {
     return prefijo + "/ObjectN" + std::to_string(id) + ".db";
 }

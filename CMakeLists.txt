@@ -36,6 +36,7 @@ add_library(funshi_escena
     src/Bytes.cpp
     src/Componentes.cpp
     src/Escena.cpp
+    src/Escenas.cpp
     src/Indice.cpp
     src/Json.cpp
     src/Manifiesto.cpp

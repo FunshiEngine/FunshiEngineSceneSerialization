@@ -65,6 +65,21 @@ Pasá siempre la raíz de assets del proyecto. Igual que el motor, los `.db`, el
 guardan las rutas de assets relativas a ella, y la biblioteca las devuelve absolutas al cargar. Sin la
 raíz, las rutas quedan tal como están en disco.
 
+Un proyecto puede tener varias escenas. `funshi/escena/Escenas.h` lee y escribe el índice
+`Memory/Escenas.json` (el mismo que usa el editor): cada escena tiene un id fijo, un nombre único y el
+prefijo de sus archivos. Sin índice, el proyecto tiene una sola escena en `Binarios/Scene`, como siempre.
+
+```cpp
+#include "funshi/escena/Escenas.h"
+namespace escenas = funshi::escena::escenas;
+
+escenas::Indice indice;
+std::string error;
+if (!escenas::leer(escenas::rutaIndice("MiJuego/Memory"), indice, error)) { /* error */ }
+const escenas::Entrada* nivel = escenas::buscarPorNombre(indice, "Nivel 1");
+const RutasEscena rutasNivel = RutasEscena::desdePrefijo("MiJuego/Memory", nivel->prefijo);
+```
+
 `funshi/escena/Json.h` convierte objetos y componentes a JSON y aplica cambios desde JSON, con las
 mismas claves que FunshiEngineCLI.
 
