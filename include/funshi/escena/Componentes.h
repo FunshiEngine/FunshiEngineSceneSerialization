@@ -226,7 +226,7 @@ struct PropiedadesEscena {
 // son RGBA de 0 a 1.
 
 struct Canvas {
-    // 0 Pantalla. 1 Camara y 2 Mundo quedan reservados.
+    // 0 Pantalla, 1 Camara, 2 Mundo.
     std::uint8_t modo = 0;
     // Orden entre canvas: el mayor se dibuja encima.
     std::int32_t orden = 0;
@@ -237,6 +237,13 @@ struct Canvas {
     float mezcla = 0.5f;
     // Con pixeles constantes.
     float factorFijo = 1.f;
+    // Modo Camara: nombre del objeto con la camara delante de la que se
+    // dibuja (vacio: la camara activa del juego) y distancia del plano a esa
+    // camara, en unidades de mundo.
+    std::string camara;
+    float distancia = 5.f;
+    // Modo Mundo: cuantos pixeles de referencia entran en una unidad de mundo.
+    float pixelesPorUnidad = 100.f;
 };
 
 // Rectangulo de un elemento respecto al de su padre. Fracciones de 0 a 1

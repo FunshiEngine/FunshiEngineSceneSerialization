@@ -294,6 +294,9 @@ void escribirCanvas(Escritor& out, const Canvas& c) {
         e.f32s(c.referencia, 2);
         e.f32(c.mezcla);
         e.f32(c.factorFijo);
+        e.cadena32(c.camara);
+        e.f32(c.distancia);
+        e.f32(c.pixelesPorUnidad);
     });
 }
 
@@ -306,6 +309,13 @@ void leerCanvas(Lector& in, Canvas& c) {
     in.f32s(c.referencia, 2);
     c.mezcla = in.f32();
     c.factorFijo = in.f32();
+    // Campos de Camara y Mundo: un Canvas guardado antes no los trae y se
+    // queda con los valores por defecto.
+    if (in.posicion() < fin) {
+        c.camara = in.cadena32(limites::kTexto);
+        c.distancia = in.f32();
+        c.pixelesPorUnidad = in.f32();
+    }
     cerrarBloqueUI(in, fin, "Canvas");
 }
 
