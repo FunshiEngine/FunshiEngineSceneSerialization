@@ -16,6 +16,7 @@
 
     SPDX-License-Identifier: Apache-2.0
 */
+#include <algorithm>
 #include <cstring>
 
 #include "Ayuda.h"
@@ -344,10 +345,238 @@ PRUEBA(componentes_nombres) {
     VERIFICAR_IGUAL(nombreSimpleTipo("class Transform"), std::string("Transform"));
     VERIFICAR_IGUAL(nombreSimpleTipo("struct funshi::Light"), std::string("Light"));
     VERIFICAR_IGUAL(nombreSimpleTipo("Camera"), std::string("CameraComponent"));
-    VERIFICAR_IGUAL(tiposSoportados().size(), 12u);
-    VERIFICAR_IGUAL(tiposDelMotor().size(), 29u);
+    VERIFICAR_IGUAL(tiposSoportados().size(), 19u);
+    VERIFICAR_IGUAL(tiposDelMotor().size(), 35u);
     DatosComponente d;
     VERIFICAR(!componentePorDefecto("Skybox", d));
     VERIFICAR(componentePorDefecto("class CubeCollider", d));
     VERIFICAR(std::holds_alternative<CubeCollider>(d));
+}
+
+PRUEBA(componentes_propiedades_escena_formato) {
+    PropiedadesEscena p;
+    p.luzAmbiente[1] = 0.4f;
+    p.nieblaActiva = true;
+    p.nieblaInicio = 10.f;
+    p.gravedad[1] = -3.f;
+    p.fondo2DPropio = true;
+    p.fondo2D[2] = 0.9f;
+    const Bytes b = bytesDe(p);
+    // Marca, version y largo, mas 58 bytes de datos.
+    VERIFICAR_IGUAL(b.size(), 12u + 58u);
+    Lector cabecera(b);
+    VERIFICAR_IGUAL(cabecera.u32(), 0x31505345u);
+    VERIFICAR_IGUAL(cabecera.u32(), 1u);
+    VERIFICAR_IGUAL(cabecera.u32(), 58u);
+    bool ok = false, fin = false;
+    const PropiedadesEscena leida = leerComo<PropiedadesEscena>(b, &ok, &fin);
+    VERIFICAR(ok);
+    VERIFICAR(fin);
+    VERIFICAR_IGUAL(leida.luzAmbiente[1], 0.4f);
+    VERIFICAR(leida.nieblaActiva);
+    VERIFICAR_IGUAL(leida.nieblaInicio, 10.f);
+    VERIFICAR_IGUAL(leida.gravedad[1], -3.f);
+    VERIFICAR(leida.fondo2DPropio);
+    VERIFICAR_IGUAL(leida.fondo2D[2], 0.9f);
+}
+
+PRUEBA(componentes_propiedades_escena_version_nueva) {
+    // Una version futura con 6 bytes mas: se leen los conocidos y se saltan
+    // los demas.
+    Bytes b = bytesDe(PropiedadesEscena{});
+    Escritor largo;
+    largo.u32(58u + 6u);
+    const Bytes l = largo.tomar();
+    std::copy(l.begin(), l.end(), b.begin() + 8);
+    b[4] = 2;
+    b.insert(b.end(), 6, 0xAB);
+    b.push_back(0x77);  // lo que sigue al componente
+    Lector in(b);
+    DatosComponente d = PropiedadesEscena{};
+    leerDatos(in, d);
+    VERIFICAR(in.ok());
+    VERIFICAR_IGUAL(in.restante(), 1u);
+    VERIFICAR_IGUAL(in.u8(), 0x77u);
+}
+
+PRUEBA(componentes_propiedades_escena_danado) {
+    Bytes malaMarca = bytesDe(PropiedadesEscena{});
+    malaMarca[0] = 0;
+    bool ok = true;
+    leerComo<PropiedadesEscena>(malaMarca, &ok);
+    VERIFICAR(!ok);
+
+    Bytes cortado = bytesDe(PropiedadesEscena{});
+    cortado.resize(30);
+    ok = true;
+    leerComo<PropiedadesEscena>(cortado, &ok);
+    VERIFICAR(!ok);
+}
+
+PRUEBA(componentes_canvas_con_valores) {
+    Canvas c;
+    c.orden = -3;
+    c.modoEscalado = 0;
+    c.referencia[0] = 1280.f;
+    c.mezcla = 1.f;
+    c.factorFijo = 2.f;
+    VERIFICAR(idaYVuelta(c));
+    const Canvas leido = leerComo<Canvas>(bytesDe(c));
+    VERIFICAR_IGUAL(leido.orden, -3);
+    VERIFICAR_IGUAL(leido.modoEscalado, std::uint8_t(0));
+    VERIFICAR_IGUAL(leido.referencia[0], 1280.f);
+    VERIFICAR_IGUAL(leido.factorFijo, 2.f);
+    VERIFICAR_IGUAL(leido.modo, std::uint8_t(0));
+    VERIFICAR_IGUAL(leido.camara, std::string());
+    VERIFICAR_IGUAL(leido.distancia, 5.f);
+    VERIFICAR_IGUAL(leido.pixelesPorUnidad, 100.f);
+
+    RectTransformUI r;
+    r.anclaMin[0] = 0.f;
+    r.anclaMax[0] = 1.f;
+    r.pivote[1] = 1.f;
+    r.posicion[1] = -12.f;
+    r.tamano[0] = -40.f;
+    const RectTransformUI rl = leerComo<RectTransformUI>(bytesDe(r));
+    VERIFICAR_IGUAL(rl.anclaMax[0], 1.f);
+    VERIFICAR_IGUAL(rl.pivote[1], 1.f);
+    VERIFICAR_IGUAL(rl.posicion[1], -12.f);
+    VERIFICAR_IGUAL(rl.tamano[0], -40.f);
+
+    ImagenUI i;
+    i.rutaTextura = "Assets/ui/fondo.png";
+    i.color[3] = 0.5f;
+    i.bloqueaRaton = false;
+    const ImagenUI il = leerComo<ImagenUI>(bytesDe(i));
+    VERIFICAR_IGUAL(il.rutaTextura, std::string("Assets/ui/fondo.png"));
+    VERIFICAR_IGUAL(il.color[3], 0.5f);
+    VERIFICAR(!il.bloqueaRaton);
+
+    TextoUI t;
+    t.texto = "Vidas: 3";
+    t.tamanoFuente = 32.f;
+    t.alineacion = 2;
+    t.ajustarLinea = true;
+    const TextoUI tl = leerComo<TextoUI>(bytesDe(t));
+    VERIFICAR_IGUAL(tl.texto, std::string("Vidas: 3"));
+    VERIFICAR_IGUAL(tl.tamanoFuente, 32.f);
+    VERIFICAR_IGUAL(tl.alineacion, std::uint8_t(2));
+    VERIFICAR(tl.ajustarLinea);
+
+    BotonUI b;
+    b.interactivo = false;
+    b.colorSobre[0] = 0.9f;
+    const BotonUI bl = leerComo<BotonUI>(bytesDe(b));
+    VERIFICAR(!bl.interactivo);
+    VERIFICAR_IGUAL(bl.colorSobre[0], 0.9f);
+
+    PanelUI p;
+    p.color[0] = 0.3f;
+    VERIFICAR(idaYVuelta(p));
+}
+
+PRUEBA(componentes_canvas_formato) {
+    const Bytes b = bytesDe(PanelUI{});
+    // Marca, version y largo, mas color (16) y bloqueaRaton (1).
+    VERIFICAR_IGUAL(b.size(), 12u + 17u);
+    Lector cabecera(b);
+    VERIFICAR_IGUAL(cabecera.u32(), 0x31554E50u);
+    VERIFICAR_IGUAL(cabecera.u32(), 1u);
+    VERIFICAR_IGUAL(cabecera.u32(), 17u);
+
+    // El texto lleva su largo dentro del bloque.
+    TextoUI t;
+    t.texto = "abc";
+    const Bytes bt = bytesDe(t);
+    Lector texto(bt);
+    texto.u32();
+    texto.u32();
+    VERIFICAR_IGUAL(texto.u32(), 4u + 3u + 4u + 16u + 1u + 1u);
+}
+
+PRUEBA(componentes_canvas_version_nueva) {
+    // Un TextoUI de una version futura con 5 bytes mas: se leen los campos
+    // conocidos y se saltan los demas.
+    TextoUI t;
+    t.texto = "Hola";
+    Bytes b = bytesDe(t);
+    Lector cabecera(b);
+    cabecera.u32();
+    cabecera.u32();
+    const std::uint32_t largo = cabecera.u32();
+    Escritor nuevo;
+    nuevo.u32(largo + 5u);
+    const Bytes l = nuevo.tomar();
+    std::copy(l.begin(), l.end(), b.begin() + 8);
+    b[4] = 2;
+    b.insert(b.end(), 5, 0xCD);
+    b.push_back(0x66);  // lo que sigue al componente
+    Lector in(b);
+    DatosComponente d = TextoUI{};
+    leerDatos(in, d);
+    VERIFICAR(in.ok());
+    VERIFICAR_IGUAL(std::get<TextoUI>(d).texto, std::string("Hola"));
+    VERIFICAR_IGUAL(in.restante(), 1u);
+    VERIFICAR_IGUAL(in.u8(), 0x66u);
+}
+
+PRUEBA(componentes_canvas_danado) {
+    Bytes malaMarca = bytesDe(Canvas{});
+    malaMarca[0] = 0;
+    bool ok = true;
+    leerComo<Canvas>(malaMarca, &ok);
+    VERIFICAR(!ok);
+
+    Bytes cortado = bytesDe(ImagenUI{});
+    cortado.resize(14);
+    ok = true;
+    leerComo<ImagenUI>(cortado, &ok);
+    VERIFICAR(!ok);
+
+    // Un largo menor que los campos: bloque danado.
+    Bytes corto = bytesDe(RectTransformUI{});
+    corto[8] = 8;
+    ok = true;
+    leerComo<RectTransformUI>(corto, &ok);
+    VERIFICAR(!ok);
+}
+
+PRUEBA(componentes_canvas_camara_y_mundo) {
+    Canvas c;
+    c.modo = 1;
+    c.camara = "Camara secundaria";
+    c.distancia = 2.5f;
+    c.pixelesPorUnidad = 250.f;
+    VERIFICAR(idaYVuelta(c));
+    const Canvas leido = leerComo<Canvas>(bytesDe(c));
+    VERIFICAR_IGUAL(leido.modo, std::uint8_t(1));
+    VERIFICAR_IGUAL(leido.camara, std::string("Camara secundaria"));
+    VERIFICAR_IGUAL(leido.distancia, 2.5f);
+    VERIFICAR_IGUAL(leido.pixelesPorUnidad, 250.f);
+}
+
+// Un Canvas guardado antes de los modos Camara y Mundo no trae sus campos:
+// carga con los valores por defecto.
+PRUEBA(componentes_canvas_sin_campos_de_camara_y_mundo) {
+    Canvas c;
+    c.orden = 7;
+    Bytes bytes = bytesDe(c);
+    // Cabecera: marca, version y largo (u32 cada uno). Los campos nuevos son
+    // el largo de la cadena vacia y dos floats: 12 bytes al final.
+    VERIFICAR(bytes.size() > 24);
+    const std::size_t nuevos = 12;
+    bytes.resize(bytes.size() - nuevos);
+    std::uint32_t largo = 0;
+    for (int i = 0; i < 4; ++i)
+        largo |= static_cast<std::uint32_t>(bytes[8 + i]) << (8 * i);
+    largo -= static_cast<std::uint32_t>(nuevos);
+    for (int i = 0; i < 4; ++i)
+        bytes[8 + i] = static_cast<std::uint8_t>((largo >> (8 * i)) & 0xFFu);
+    bool ok = true;
+    const Canvas leido = leerComo<Canvas>(bytes, &ok);
+    VERIFICAR(ok);
+    VERIFICAR_IGUAL(leido.orden, 7);
+    VERIFICAR_IGUAL(leido.camara, std::string());
+    VERIFICAR_IGUAL(leido.distancia, 5.f);
+    VERIFICAR_IGUAL(leido.pixelesPorUnidad, 100.f);
 }

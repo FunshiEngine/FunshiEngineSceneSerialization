@@ -17,7 +17,7 @@
 
 cmake_minimum_required(VERSION 3.16)
 
-project(FunshiEngineSceneSerialization VERSION 0.0.01 LANGUAGES CXX)
+project(FunshiEngineSceneSerialization VERSION 0.0.02 LANGUAGES CXX)
 
 # Por defecto se compilan las pruebas solo cuando este es el proyecto
 # principal; dentro de otro proyecto (el motor, el MCP) no.
@@ -36,6 +36,7 @@ add_library(funshi_escena
     src/Bytes.cpp
     src/Componentes.cpp
     src/Escena.cpp
+    src/Escenas.cpp
     src/Indice.cpp
     src/Json.cpp
     src/Manifiesto.cpp

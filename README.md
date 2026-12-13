@@ -13,10 +13,19 @@ La usa primero FunshiEngineOpenGL y después FunshiEngineMCP, para que el format
 
 ## Qué soporta
 
-Lee y escribe 12 componentes: `Transform`, `Color`, `Model`, `Material`, `SpriteRenderer`,
-`CameraComponent`, `Light`, `AudioSource`, `RigidBody`, `CubeCollider`, `EsfereCollider` y `Script`
-(con sus campos `SerializeField`). Los demás componentes del motor se conservan como un bloque de bytes
-sin tocar, así que cargar y guardar una escena nunca pierde datos.
+Lee y escribe 19 componentes: `Transform`, `Color`, `Model`, `Material`, `SpriteRenderer`,
+`CameraComponent`, `Light`, `AudioSource`, `RigidBody`, `CubeCollider`, `EsfereCollider`, `Script`
+(con sus campos `SerializeField`), `PropiedadesEscena` y los del Canvas: `Canvas`, `RectTransformUI`,
+`ImagenUI`, `PanelUI`, `TextoUI` y `BotonUI`. Los demás componentes del motor se conservan
+como un bloque de bytes sin tocar, así que cargar y guardar una escena nunca pierde datos.
+
+`PropiedadesEscena` va solo en la raíz (`ObjectN0.db`) y es su último componente: luz ambiente, niebla,
+gravedad y fondo 2D. Su bloque lleva marca, versión y largo, así que los campos que agregue una versión
+nueva se saltan al leer.
+
+Los elementos de un Canvas son objetos hijos (a cualquier profundidad) del objeto que tiene el
+componente `Canvas`; cada uno lleva `RectTransformUI` (anclas, pivote, posición y tamaño respecto al
+padre) y un componente visual. Sus bloques también llevan marca, versión y largo.
 
 Igual que el motor, un objeto que no se puede leer no impide cargar el resto: queda en el árbol con
 su error y sus bytes originales, que se vuelven a escribir tal cual.
@@ -27,7 +36,7 @@ su error y sus bytes originales, que se vuelven a escribir tal cual.
 include(FetchContent)
 FetchContent_Declare(funshi_escena
     GIT_REPOSITORY https://github.com/FunshiEngine/funshienginesceneserialization.git
-    GIT_TAG v0.0.01)
+    GIT_TAG v0.0.02)
 FetchContent_MakeAvailable(funshi_escena)
 target_link_libraries(mi_programa PRIVATE funshi::escena)
 ```
@@ -60,6 +69,21 @@ Estado guardado = escena.guardar(rutas);
 Pasá siempre la raíz de assets del proyecto. Igual que el motor, los `.db`, el manifiesto y los `.prefab`
 guardan las rutas de assets relativas a ella, y la biblioteca las devuelve absolutas al cargar. Sin la
 raíz, las rutas quedan tal como están en disco.
+
+Un proyecto puede tener varias escenas. `funshi/escena/Escenas.h` lee y escribe el índice
+`Memory/Escenas.json` (el mismo que usa el editor): cada escena tiene un id fijo, un nombre único y el
+prefijo de sus archivos. Sin índice, el proyecto tiene una sola escena en `Binarios/Scene`, como siempre.
+
+```cpp
+#include "funshi/escena/Escenas.h"
+namespace escenas = funshi::escena::escenas;
+
+escenas::Indice indice;
+std::string error;
+if (!escenas::leer(escenas::rutaIndice("MiJuego/Memory"), indice, error)) { /* error */ }
+const escenas::Entrada* nivel = escenas::buscarPorNombre(indice, "Nivel 1");
+const RutasEscena rutasNivel = RutasEscena::desdePrefijo("MiJuego/Memory", nivel->prefijo);
+```
 
 `funshi/escena/Json.h` convierte objetos y componentes a JSON y aplica cambios desde JSON, con las
 mismas claves que FunshiEngineCLI.

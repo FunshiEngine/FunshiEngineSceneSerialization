@@ -99,6 +99,37 @@ PRUEBA(json_script_campos) {
                    .ok());
 }
 
+PRUEBA(json_canvas) {
+    DatosComponente c = Canvas{};
+    VERIFICAR_OK(aplicarJson(json{{"sortOrder", 4}, {"scaleMode", "constantPixels"},
+                                  {"referenceResolution", {1280, 720}}},
+                             c));
+    VERIFICAR_IGUAL(std::get<Canvas>(c).orden, 4);
+    VERIFICAR_IGUAL(std::get<Canvas>(c).modoEscalado, std::uint8_t(0));
+    VERIFICAR_IGUAL(std::get<Canvas>(c).referencia[1], 720.f);
+    VERIFICAR(!aplicarJson(json{{"sortOrder", 1.5}}, c).ok());
+    VERIFICAR(!aplicarJson(json{{"scaleMode", "stretch"}}, c).ok());
+    VERIFICAR_OK(aplicarJson(json{{"renderMode", "world"}, {"pixelsPerUnit", 50},
+                                  {"camera", "Camara HUD"}, {"planeDistance", 3}},
+                             c));
+    VERIFICAR_IGUAL(std::get<Canvas>(c).modo, std::uint8_t(2));
+    VERIFICAR_IGUAL(std::get<Canvas>(c).pixelesPorUnidad, 50.f);
+    VERIFICAR_IGUAL(std::get<Canvas>(c).camara, std::string("Camara HUD"));
+    VERIFICAR_IGUAL(std::get<Canvas>(c).distancia, 3.f);
+
+    DatosComponente t = TextoUI{};
+    VERIFICAR_OK(aplicarJson(json{{"text", "Puntos"}, {"alignment", "left"}}, t));
+    VERIFICAR_IGUAL(std::get<TextoUI>(t).texto, std::string("Puntos"));
+    VERIFICAR_IGUAL(std::get<TextoUI>(t).alineacion, std::uint8_t(0));
+
+    Componente r;
+    r.nombreTipo = "RectTransformUI";
+    r.datos = RectTransformUI{};
+    const json j = componenteAJson(r);
+    VERIFICAR(j.contains("anchorMin"));
+    VERIFICAR(j.contains("pivot"));
+}
+
 PRUEBA(json_todos_los_tipos_ida_y_vuelta) {
     for (const std::string& tipo : tiposSoportados()) {
         Componente c;

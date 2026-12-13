@@ -41,6 +41,10 @@ struct RutasEscena {
 
     // Rutas de la escena dentro de la carpeta Memory de un proyecto.
     static RutasEscena desdeMemoria(const std::string& carpetaMemory);
+    // Rutas de una escena del indice de escenas: el prefijo es relativo a
+    // Memory (por ejemplo "Binarios/Escenas/<id>/Scene").
+    static RutasEscena desdePrefijo(const std::string& carpetaMemory,
+                                    const std::string& prefijoRelativo);
 
     std::string indice() const { return prefijo + "BBDDObjetos.txt"; }
     std::string directorioObjetos() const { return prefijo; }

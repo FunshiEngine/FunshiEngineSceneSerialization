@@ -23,6 +23,7 @@ add_executable(funshi_escena_pruebas
     PruebasIndice.cpp
     PruebasManifiesto.cpp
     PruebasEscena.cpp
+    PruebasEscenas.cpp
     PruebasPrefab.cpp
     PruebasJson.cpp
     PruebasFixtures.cpp

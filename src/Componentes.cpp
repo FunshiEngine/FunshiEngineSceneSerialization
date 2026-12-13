@@ -36,6 +36,17 @@ constexpr std::uint32_t kMarcaCollider = 0x324C4F43u;    // "COL2"
 constexpr std::uint32_t kVersionCollider = 1;
 constexpr std::uint32_t kMarcaScript = 0x31535346u;      // "FSS1"
 constexpr std::uint32_t kVersionScript = 3;
+constexpr std::uint32_t kMarcaPropiedadesEscena = 0x31505345u;  // "ESP1"
+constexpr std::uint32_t kVersionPropiedadesEscena = 1;
+constexpr std::uint32_t kLargoPropiedadesEscenaV1 = 58;
+// Componentes del Canvas: todos version 1 con marca, version y largo.
+constexpr std::uint32_t kMarcaCanvas = 0x31564E43u;           // "CNV1"
+constexpr std::uint32_t kMarcaRectTransformUI = 0x31555452u;  // "RTU1"
+constexpr std::uint32_t kMarcaImagenUI = 0x31554D49u;         // "IMU1"
+constexpr std::uint32_t kMarcaPanelUI = 0x31554E50u;          // "PNU1"
+constexpr std::uint32_t kMarcaTextoUI = 0x31555854u;          // "TXU1"
+constexpr std::uint32_t kMarcaBotonUI = 0x31555442u;          // "BTU1"
+constexpr std::uint32_t kVersionUI = 1;
 constexpr char kMaterialV1[4] = {'F', 'M', 't', 'A'};
 constexpr char kMaterialV2[4] = {'F', 'M', 't', 'B'};
 constexpr char kMaterialV3[4] = {'F', 'M', 't', 'C'};
@@ -187,6 +198,218 @@ void leerCamara(Lector& in, CameraComponent& c) {
     c.vistaPrevia = in.booleano();
     c.proyeccion = CameraComponent::Perspectiva;
     c.tamanoOrto = 5.f;
+}
+
+// ---- PropiedadesEscena ----
+
+void escribirPropiedadesEscena(Escritor& out, const PropiedadesEscena& p) {
+    out.u32(kMarcaPropiedadesEscena);
+    out.u32(kVersionPropiedadesEscena);
+    out.u32(kLargoPropiedadesEscenaV1);
+    out.f32s(p.luzAmbiente, 3);
+    out.booleano(p.nieblaActiva);
+    out.f32s(p.nieblaColor, 3);
+    out.f32(p.nieblaInicio);
+    out.f32(p.nieblaFin);
+    out.f32s(p.gravedad, 3);
+    out.booleano(p.fondo2DPropio);
+    out.f32s(p.fondo2D, 3);
+}
+
+void leerPropiedadesEscena(Lector& in, PropiedadesEscena& p) {
+    if (in.u32() != kMarcaPropiedadesEscena) {
+        in.fallar("marca de PropiedadesEscena invalida");
+        return;
+    }
+    in.u32();  // version: los campos nuevos van al final, el largo alcanza
+    const std::uint32_t largo = in.u32();
+    if (!in.ok()) return;
+    if (largo > in.restante()) {
+        in.fallar("PropiedadesEscena mas largo que el archivo");
+        return;
+    }
+    const std::size_t fin = in.posicion() + largo;
+    if (largo >= kLargoPropiedadesEscenaV1) {
+        in.f32s(p.luzAmbiente, 3);
+        p.nieblaActiva = in.booleano();
+        in.f32s(p.nieblaColor, 3);
+        p.nieblaInicio = in.f32();
+        p.nieblaFin = in.f32();
+        in.f32s(p.gravedad, 3);
+        p.fondo2DPropio = in.booleano();
+        in.f32s(p.fondo2D, 3);
+    }
+    // Campos de una version mas nueva: se saltan.
+    if (in.ok()) in.irA(fin);
+}
+
+// ---- Componentes del Canvas ----
+//
+// Cada bloque: marca, version y largo de los datos. El lector lee los campos
+// que conoce y salta al final del bloque, asi una version mas nueva con campos
+// agregados al final sigue cargando.
+
+template <typename Escribir>
+void escribirBloqueUI(Escritor& out, std::uint32_t marca, Escribir&& escribir) {
+    Escritor cuerpo;
+    escribir(cuerpo);
+    out.u32(marca);
+    out.u32(kVersionUI);
+    out.u32(static_cast<std::uint32_t>(cuerpo.tamano()));
+    out.crudo(cuerpo.datos());
+}
+
+// Lee la cabecera y deja `fin` en el final del bloque. False si es invalida.
+bool abrirBloqueUI(Lector& in, std::uint32_t marca, const char* nombre, std::size_t& fin) {
+    if (in.u32() != marca) {
+        in.fallar(std::string("marca de ") + nombre + " invalida");
+        return false;
+    }
+    in.u32();  // version: los campos nuevos van al final, el largo alcanza
+    const std::uint32_t largo = in.u32();
+    if (!in.ok()) return false;
+    if (largo > in.restante()) {
+        in.fallar(std::string(nombre) + " mas largo que el archivo");
+        return false;
+    }
+    fin = in.posicion() + largo;
+    return true;
+}
+
+// Cierra el bloque: un campo que se paso del largo es un bloque danado.
+void cerrarBloqueUI(Lector& in, std::size_t fin, const char* nombre) {
+    if (!in.ok()) return;
+    if (in.posicion() > fin) {
+        in.fallar(std::string(nombre) + " mas corto que sus campos");
+        return;
+    }
+    in.irA(fin);
+}
+
+void escribirCanvas(Escritor& out, const Canvas& c) {
+    escribirBloqueUI(out, kMarcaCanvas, [&c](Escritor& e) {
+        e.u8(c.modo);
+        e.i32(c.orden);
+        e.u8(c.modoEscalado);
+        e.f32s(c.referencia, 2);
+        e.f32(c.mezcla);
+        e.f32(c.factorFijo);
+        e.cadena32(c.camara);
+        e.f32(c.distancia);
+        e.f32(c.pixelesPorUnidad);
+    });
+}
+
+void leerCanvas(Lector& in, Canvas& c) {
+    std::size_t fin = 0;
+    if (!abrirBloqueUI(in, kMarcaCanvas, "Canvas", fin)) return;
+    c.modo = in.u8();
+    c.orden = in.i32();
+    c.modoEscalado = in.u8();
+    in.f32s(c.referencia, 2);
+    c.mezcla = in.f32();
+    c.factorFijo = in.f32();
+    // Campos de Camara y Mundo: un Canvas guardado antes no los trae y se
+    // queda con los valores por defecto.
+    if (in.posicion() < fin) {
+        c.camara = in.cadena32(limites::kTexto);
+        c.distancia = in.f32();
+        c.pixelesPorUnidad = in.f32();
+    }
+    cerrarBloqueUI(in, fin, "Canvas");
+}
+
+void escribirRectTransformUI(Escritor& out, const RectTransformUI& r) {
+    escribirBloqueUI(out, kMarcaRectTransformUI, [&r](Escritor& e) {
+        e.f32s(r.anclaMin, 2);
+        e.f32s(r.anclaMax, 2);
+        e.f32s(r.pivote, 2);
+        e.f32s(r.posicion, 2);
+        e.f32s(r.tamano, 2);
+    });
+}
+
+void leerRectTransformUI(Lector& in, RectTransformUI& r) {
+    std::size_t fin = 0;
+    if (!abrirBloqueUI(in, kMarcaRectTransformUI, "RectTransformUI", fin)) return;
+    in.f32s(r.anclaMin, 2);
+    in.f32s(r.anclaMax, 2);
+    in.f32s(r.pivote, 2);
+    in.f32s(r.posicion, 2);
+    in.f32s(r.tamano, 2);
+    cerrarBloqueUI(in, fin, "RectTransformUI");
+}
+
+void escribirImagenUI(Escritor& out, const ImagenUI& i) {
+    escribirBloqueUI(out, kMarcaImagenUI, [&i](Escritor& e) {
+        e.f32s(i.color, 4);
+        e.cadena32(i.rutaTextura);
+        e.booleano(i.bloqueaRaton);
+    });
+}
+
+void leerImagenUI(Lector& in, ImagenUI& i) {
+    std::size_t fin = 0;
+    if (!abrirBloqueUI(in, kMarcaImagenUI, "ImagenUI", fin)) return;
+    in.f32s(i.color, 4);
+    i.rutaTextura = in.cadena32(limites::kRuta);
+    i.bloqueaRaton = in.booleano();
+    cerrarBloqueUI(in, fin, "ImagenUI");
+}
+
+void escribirPanelUI(Escritor& out, const PanelUI& p) {
+    escribirBloqueUI(out, kMarcaPanelUI, [&p](Escritor& e) {
+        e.f32s(p.color, 4);
+        e.booleano(p.bloqueaRaton);
+    });
+}
+
+void leerPanelUI(Lector& in, PanelUI& p) {
+    std::size_t fin = 0;
+    if (!abrirBloqueUI(in, kMarcaPanelUI, "PanelUI", fin)) return;
+    in.f32s(p.color, 4);
+    p.bloqueaRaton = in.booleano();
+    cerrarBloqueUI(in, fin, "PanelUI");
+}
+
+void escribirTextoUI(Escritor& out, const TextoUI& t) {
+    escribirBloqueUI(out, kMarcaTextoUI, [&t](Escritor& e) {
+        e.cadena32(t.texto);
+        e.f32(t.tamanoFuente);
+        e.f32s(t.color, 4);
+        e.u8(t.alineacion);
+        e.booleano(t.ajustarLinea);
+    });
+}
+
+void leerTextoUI(Lector& in, TextoUI& t) {
+    std::size_t fin = 0;
+    if (!abrirBloqueUI(in, kMarcaTextoUI, "TextoUI", fin)) return;
+    t.texto = in.cadena32(limites::kTexto);
+    t.tamanoFuente = in.f32();
+    in.f32s(t.color, 4);
+    t.alineacion = in.u8();
+    t.ajustarLinea = in.booleano();
+    cerrarBloqueUI(in, fin, "TextoUI");
+}
+
+void escribirBotonUI(Escritor& out, const BotonUI& b) {
+    escribirBloqueUI(out, kMarcaBotonUI, [&b](Escritor& e) {
+        e.booleano(b.interactivo);
+        e.f32s(b.colorNormal, 4);
+        e.f32s(b.colorSobre, 4);
+        e.f32s(b.colorPulsado, 4);
+    });
+}
+
+void leerBotonUI(Lector& in, BotonUI& b) {
+    std::size_t fin = 0;
+    if (!abrirBloqueUI(in, kMarcaBotonUI, "BotonUI", fin)) return;
+    b.interactivo = in.booleano();
+    in.f32s(b.colorNormal, 4);
+    in.f32s(b.colorSobre, 4);
+    in.f32s(b.colorPulsado, 4);
+    cerrarBloqueUI(in, fin, "BotonUI");
 }
 
 // ---- Light ----
@@ -646,6 +869,13 @@ const char* nombreTipoDe(const DatosComponente& datos) {
             else if constexpr (std::is_same_v<T, CubeCollider>) return "CubeCollider";
             else if constexpr (std::is_same_v<T, EsfereCollider>) return "EsfereCollider";
             else if constexpr (std::is_same_v<T, Script>) return "Script";
+            else if constexpr (std::is_same_v<T, PropiedadesEscena>) return "PropiedadesEscena";
+            else if constexpr (std::is_same_v<T, Canvas>) return "Canvas";
+            else if constexpr (std::is_same_v<T, RectTransformUI>) return "RectTransformUI";
+            else if constexpr (std::is_same_v<T, ImagenUI>) return "ImagenUI";
+            else if constexpr (std::is_same_v<T, PanelUI>) return "PanelUI";
+            else if constexpr (std::is_same_v<T, TextoUI>) return "TextoUI";
+            else if constexpr (std::is_same_v<T, BotonUI>) return "BotonUI";
             else static_assert(kSiempreFalso<T>, "componente sin nombre");
         },
         datos);
@@ -665,6 +895,13 @@ bool componentePorDefecto(const std::string& tipo, DatosComponente& salida) {
     else if (simple == "CubeCollider") salida = CubeCollider{};
     else if (simple == "EsfereCollider") salida = EsfereCollider{};
     else if (simple == "Script") salida = Script{};
+    else if (simple == "PropiedadesEscena") salida = PropiedadesEscena{};
+    else if (simple == "Canvas") salida = Canvas{};
+    else if (simple == "RectTransformUI") salida = RectTransformUI{};
+    else if (simple == "ImagenUI") salida = ImagenUI{};
+    else if (simple == "PanelUI") salida = PanelUI{};
+    else if (simple == "TextoUI") salida = TextoUI{};
+    else if (simple == "BotonUI") salida = BotonUI{};
     else return false;
     return true;
 }
@@ -672,7 +909,9 @@ bool componentePorDefecto(const std::string& tipo, DatosComponente& salida) {
 const std::vector<std::string>& tiposSoportados() {
     static const std::vector<std::string> tipos = {
         "Transform", "Color",  "Model",     "Material",     "SpriteRenderer", "CameraComponent",
-        "Light",     "AudioSource", "RigidBody", "CubeCollider", "EsfereCollider", "Script"};
+        "Light",     "AudioSource", "RigidBody", "CubeCollider", "EsfereCollider", "Script",
+        "PropiedadesEscena", "Canvas", "RectTransformUI", "ImagenUI", "PanelUI", "TextoUI",
+        "BotonUI"};
     return tipos;
 }
 
@@ -684,8 +923,9 @@ const std::vector<std::string>& tiposDelMotor() {
         "Animador2D",      "Tilemap",         "EsfereCollider",     "CubeCollider",
         "MallaCollider",   "TilemapCollider", "TerrenoCollider",    "RigidBody",
         "Script",          "AudioSource",     "Musica",             "EmisorParticulas",
-        "AnimadorTransform", "AnimadorEsqueletico", "InterfaceComponent", "UIComponent",
-        "InterfazGrafica"};
+        "AnimadorTransform", "AnimadorEsqueletico", "InterfaceComponent", "InterfazGrafica",
+        "PropiedadesEscena", "Canvas",              "RectTransformUI",    "ImagenUI",
+        "PanelUI",           "TextoUI",             "BotonUI"};
     return tipos;
 }
 
@@ -708,6 +948,13 @@ void escribirDatos(Escritor& out, const DatosComponente& datos) {
             else if constexpr (std::is_same_v<T, CubeCollider>) escribirCubo(out, d);
             else if constexpr (std::is_same_v<T, EsfereCollider>) escribirCollider(out, d.base);
             else if constexpr (std::is_same_v<T, Script>) escribirScript(out, d);
+            else if constexpr (std::is_same_v<T, PropiedadesEscena>) escribirPropiedadesEscena(out, d);
+            else if constexpr (std::is_same_v<T, Canvas>) escribirCanvas(out, d);
+            else if constexpr (std::is_same_v<T, RectTransformUI>) escribirRectTransformUI(out, d);
+            else if constexpr (std::is_same_v<T, ImagenUI>) escribirImagenUI(out, d);
+            else if constexpr (std::is_same_v<T, PanelUI>) escribirPanelUI(out, d);
+            else if constexpr (std::is_same_v<T, TextoUI>) escribirTextoUI(out, d);
+            else if constexpr (std::is_same_v<T, BotonUI>) escribirBotonUI(out, d);
             else static_assert(kSiempreFalso<T>, "componente sin escritor");
         },
         datos);
@@ -729,6 +976,13 @@ void leerDatos(Lector& in, DatosComponente& datos) {
             else if constexpr (std::is_same_v<T, CubeCollider>) leerCubo(in, d);
             else if constexpr (std::is_same_v<T, EsfereCollider>) leerCollider(in, d.base);
             else if constexpr (std::is_same_v<T, Script>) leerScript(in, d);
+            else if constexpr (std::is_same_v<T, PropiedadesEscena>) leerPropiedadesEscena(in, d);
+            else if constexpr (std::is_same_v<T, Canvas>) leerCanvas(in, d);
+            else if constexpr (std::is_same_v<T, RectTransformUI>) leerRectTransformUI(in, d);
+            else if constexpr (std::is_same_v<T, ImagenUI>) leerImagenUI(in, d);
+            else if constexpr (std::is_same_v<T, PanelUI>) leerPanelUI(in, d);
+            else if constexpr (std::is_same_v<T, TextoUI>) leerTextoUI(in, d);
+            else if constexpr (std::is_same_v<T, BotonUI>) leerBotonUI(in, d);
             else static_assert(kSiempreFalso<T>, "componente sin lector");
         },
         datos);
