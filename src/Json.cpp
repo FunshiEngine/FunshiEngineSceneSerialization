@@ -338,6 +338,9 @@ void visitar(Campos& c, Canvas& d) {
     c.numeros("referenceResolution", d.referencia, 2);
     c.numero("match", d.mezcla);
     c.numero("scaleFactor", d.factorFijo);
+    c.texto("camera", d.camara);
+    c.numero("planeDistance", d.distancia);
+    c.numero("pixelsPerUnit", d.pixelesPorUnidad);
 }
 
 void visitar(Campos& c, RectTransformUI& d) {

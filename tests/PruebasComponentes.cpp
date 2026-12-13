@@ -426,6 +426,10 @@ PRUEBA(componentes_canvas_con_valores) {
     VERIFICAR_IGUAL(leido.modoEscalado, std::uint8_t(0));
     VERIFICAR_IGUAL(leido.referencia[0], 1280.f);
     VERIFICAR_IGUAL(leido.factorFijo, 2.f);
+    VERIFICAR_IGUAL(leido.modo, std::uint8_t(0));
+    VERIFICAR_IGUAL(leido.camara, std::string());
+    VERIFICAR_IGUAL(leido.distancia, 5.f);
+    VERIFICAR_IGUAL(leido.pixelesPorUnidad, 100.f);
 
     RectTransformUI r;
     r.anclaMin[0] = 0.f;
@@ -535,4 +539,44 @@ PRUEBA(componentes_canvas_danado) {
     ok = true;
     leerComo<RectTransformUI>(corto, &ok);
     VERIFICAR(!ok);
+}
+
+PRUEBA(componentes_canvas_camara_y_mundo) {
+    Canvas c;
+    c.modo = 1;
+    c.camara = "Camara secundaria";
+    c.distancia = 2.5f;
+    c.pixelesPorUnidad = 250.f;
+    VERIFICAR(idaYVuelta(c));
+    const Canvas leido = leerComo<Canvas>(bytesDe(c));
+    VERIFICAR_IGUAL(leido.modo, std::uint8_t(1));
+    VERIFICAR_IGUAL(leido.camara, std::string("Camara secundaria"));
+    VERIFICAR_IGUAL(leido.distancia, 2.5f);
+    VERIFICAR_IGUAL(leido.pixelesPorUnidad, 250.f);
+}
+
+// Un Canvas guardado antes de los modos Camara y Mundo no trae sus campos:
+// carga con los valores por defecto.
+PRUEBA(componentes_canvas_sin_campos_de_camara_y_mundo) {
+    Canvas c;
+    c.orden = 7;
+    Bytes bytes = bytesDe(c);
+    // Cabecera: marca, version y largo (u32 cada uno). Los campos nuevos son
+    // el largo de la cadena vacia y dos floats: 12 bytes al final.
+    VERIFICAR(bytes.size() > 24);
+    const std::size_t nuevos = 12;
+    bytes.resize(bytes.size() - nuevos);
+    std::uint32_t largo = 0;
+    for (int i = 0; i < 4; ++i)
+        largo |= static_cast<std::uint32_t>(bytes[8 + i]) << (8 * i);
+    largo -= static_cast<std::uint32_t>(nuevos);
+    for (int i = 0; i < 4; ++i)
+        bytes[8 + i] = static_cast<std::uint8_t>((largo >> (8 * i)) & 0xFFu);
+    bool ok = true;
+    const Canvas leido = leerComo<Canvas>(bytes, &ok);
+    VERIFICAR(ok);
+    VERIFICAR_IGUAL(leido.orden, 7);
+    VERIFICAR_IGUAL(leido.camara, std::string());
+    VERIFICAR_IGUAL(leido.distancia, 5.f);
+    VERIFICAR_IGUAL(leido.pixelesPorUnidad, 100.f);
 }
