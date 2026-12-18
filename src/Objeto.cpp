@@ -27,16 +27,19 @@ namespace funshi::escena {
 
 namespace {
 
-constexpr std::uint32_t kMarcaTag = 0x31474154u;  // "TAG1"
-constexpr std::uint32_t kVersionTag = 1;
+constexpr std::uint32_t kMarcaFob2 = 0x32424F46u;  // "FOB2"
+constexpr std::uint32_t kVersionFob2 = 2u;
+constexpr std::uint32_t kFlagNombreExtendido = 1u << 0;
+constexpr std::uint32_t kMaxComponentesFob2 = 4096u;
+constexpr std::uint32_t kMaxPayloadFob2 = 16u * 1024u * 1024u;
 
-// Busca el trailer del tag al final del archivo: marca, version, largo y el
-// tag, que tiene que terminar justo en el ultimo byte. Devuelve la posicion
-// de la marca o `tamano` si no hay trailer.
+constexpr std::uint32_t kMarcaTag = 0x31474154u;  // "TAG1"
+constexpr std::uint32_t kVersionTag = 1u;
+constexpr std::uint32_t kMarcaNombre = 0x314D414Eu;  // "NAM1"
+constexpr std::uint32_t kVersionNombre = 1u;
+
 std::size_t buscarTrailer(const std::uint8_t* datos, std::size_t desde, std::size_t tamano) {
     if (tamano < desde + 12) return tamano;
-    // El tag mas largo que acepta el motor es de 1024 bytes: el trailer
-    // empieza a lo sumo 12 + 1024 bytes antes del final.
     const std::size_t minimo =
         tamano > 12 + limites::kTag ? std::max(desde, tamano - 12 - limites::kTag) : desde;
     for (std::size_t p = tamano - 12; p + 1 > minimo; --p) {
@@ -52,17 +55,164 @@ std::size_t buscarTrailer(const std::uint8_t* datos, std::size_t desde, std::siz
     return tamano;
 }
 
+Resultado<Objeto> leerObjetoFob2(Lector& in) {
+    Objeto o;
+    o.formato = FormatoObjeto::FOB2;
+    const std::uint32_t magic = in.u32();
+    const std::uint32_t version = in.u32();
+    const std::uint32_t flags = in.u32();
+    (void)flags;
+    if (!in.ok() || magic != kMarcaFob2 || version < 2u) {
+        return Resultado<Objeto>::fallo("cabecera FOB2 invalida");
+    }
+
+    const std::uint8_t tieneTransform = in.u8();
+    if (!in.ok()) return Resultado<Objeto>::fallo(in.error());
+    if (tieneTransform != 0u) {
+        const std::uint32_t largoTipo = in.u32();
+        if (!in.ok() || largoTipo == 0 || largoTipo > limites::kNombre)
+            return Resultado<Objeto>::fallo("tipo de TransformOrigin invalido");
+        std::string tipo(largoTipo, '\0');
+        in.crudo(tipo.data(), largoTipo);
+        const std::uint32_t tamPayload = in.u32();
+        if (!in.ok() || tamPayload > kMaxPayloadFob2)
+            return Resultado<Objeto>::fallo("tamano de TransformOrigin invalido");
+        if (tipo != "TransformOrigin")
+            return Resultado<Objeto>::fallo("atributo heredado desconocido '" + tipo + "'");
+        const std::size_t inicioPayload = in.posicion();
+        if (inicioPayload + tamPayload > in.tamano())
+            return Resultado<Objeto>::fallo("TransformOrigin truncado");
+        Lector sub(in.datos() + inicioPayload, tamPayload);
+        o.transformOrigen = leerTransform(sub);
+        if (!sub.ok()) return Resultado<Objeto>::fallo("TransformOrigin: " + sub.error());
+        in.irA(inicioPayload + tamPayload);
+    }
+
+    o.activo = in.booleano();
+    o.id = in.i32();
+    o.tam = in.i32();
+    in.crudo(o.nombreCrudo.data(), kLargoNombre);
+    o.nombreCrudo[kLargoNombre - 1] = '\0';
+
+    const std::uint32_t cantidad = in.u32();
+    if (!in.ok()) return Resultado<Objeto>::fallo(in.error());
+    if (cantidad > kMaxComponentesFob2) {
+        return Resultado<Objeto>::fallo("cantidad de componentes invalida (" +
+                                        std::to_string(cantidad) + ")");
+    }
+
+    for (std::uint32_t i = 0; i < cantidad; ++i) {
+        const std::uint32_t largo = in.u32();
+        if (!in.ok() || largo == 0 || largo > limites::kNombre) {
+            return Resultado<Objeto>::fallo("nombre de componente invalido en FOB2");
+        }
+        std::string nombreTipo(largo, '\0');
+        in.crudo(nombreTipo.data(), largo);
+        const std::uint32_t tamPayload = in.u32();
+        if (!in.ok() || tamPayload > kMaxPayloadFob2) {
+            return Resultado<Objeto>::fallo("tamano de payload invalido en componente " + nombreTipo);
+        }
+        const std::size_t inicioPayload = in.posicion();
+        if (inicioPayload + tamPayload > in.tamano()) {
+            return Resultado<Objeto>::fallo("payload truncado en componente " + nombreTipo);
+        }
+
+        Componente c;
+        c.nombreTipo = nombreTipo;
+        if (!componentePorDefecto(nombreTipo, c.datos)) {
+            ComponenteOpaco op;
+            op.nombreTipo = nombreTipo;
+            op.payload.assign(in.datos() + inicioPayload,
+                              in.datos() + inicioPayload + tamPayload);
+            if (o.primerTipoOpaco.empty()) o.primerTipoOpaco = nombreSimpleTipo(nombreTipo);
+            o.opacosFob2.push_back(std::move(op));
+            in.irA(inicioPayload + tamPayload);
+            continue;
+        }
+        Lector sub(in.datos() + inicioPayload, tamPayload);
+        leerDatos(sub, c.datos);
+        if (!sub.ok()) {
+            return Resultado<Objeto>::fallo("componente " + c.tipo() + ": " + sub.error());
+        }
+        o.componentes.push_back(std::move(c));
+        in.irA(inicioPayload + tamPayload);
+    }
+
+    o.tag = "Untagged";
+    if (!in.fin()) {
+        const std::uint32_t marca = in.u32();
+        const std::uint32_t ver = in.u32();
+        const std::uint32_t largo = in.u32();
+        if (!in.ok() || marca != kMarcaTag || ver != kVersionTag || largo == 0 ||
+            largo > limites::kTag) {
+            return Resultado<Objeto>::fallo("tag invalido al final del objeto FOB2");
+        }
+        std::string tag(largo, '\0');
+        in.crudo(tag.data(), largo);
+        if (!in.ok()) return Resultado<Objeto>::fallo("tag truncado");
+        o.tag = std::move(tag);
+    }
+
+    if (!in.fin()) {
+        const std::uint32_t nMarca = in.u32();
+        const std::uint32_t nVer = in.u32();
+        const std::uint32_t nLargo = in.u32();
+        if (!in.ok() || nMarca != kMarcaNombre || nVer != kVersionNombre ||
+            nLargo == 0 || nLargo >= kLargoNombreMaximo) {
+            return Resultado<Objeto>::fallo("bloque NAM1 invalido al final del objeto FOB2");
+        }
+        std::string nombreExt(nLargo, '\0');
+        in.crudo(nombreExt.data(), nLargo);
+        if (!in.ok()) return Resultado<Objeto>::fallo("bloque NAM1 truncado");
+        o.ponerNombre(nombreExt);
+        if (!in.fin()) {
+            return Resultado<Objeto>::fallo("sobran " + std::to_string(in.restante()) +
+                                            " bytes despues de NAM1");
+        }
+    }
+    return o;
+}
+
+Bytes escribirObjetoV1(const Objeto& o) {
+    Escritor out;
+    out.booleano(o.transformOrigen.has_value());
+    if (o.transformOrigen) {
+        out.cadena64("TransformOrigin");
+        escribirTransform(out, *o.transformOrigen);
+    }
+    out.booleano(o.activo);
+    out.i32(o.id);
+    out.i32(o.tam);
+    out.crudo(o.nombreCrudo.data(), kLargoNombre);
+    out.u64(o.componentes.size() + o.cantidadOpacos);
+    for (const Componente& c : o.componentes) {
+        out.cadena64(c.nombreTipo.empty() ? std::string(nombreTipoDe(c.datos)) : c.nombreTipo);
+        escribirDatos(out, c.datos);
+    }
+    out.crudo(o.bytesOpacos);
+    const std::string tag = o.tag.empty() ? std::string("Untagged") : o.tag;
+    out.u32(kMarcaTag);
+    out.u32(kVersionTag);
+    out.u32(static_cast<std::uint32_t>(tag.size()));
+    out.crudo(tag.data(), tag.size());
+    return out.tomar();
+}
+
 }  // namespace
 
 std::string Objeto::nombre() const {
+    if (!nombreExtendido.empty()) return nombreExtendido;
     const auto fin = std::find(nombreCrudo.begin(), nombreCrudo.end(), '\0');
     return std::string(nombreCrudo.begin(), fin);
 }
 
 void Objeto::ponerNombre(const std::string& nuevo) {
+    const std::size_t nTotal = std::min(nuevo.size(), kLargoNombreMaximo - 1);
+    nombreExtendido.assign(nuevo.data(), nTotal);
     nombreCrudo.fill('\0');
-    const std::size_t n = std::min(nuevo.size(), kLargoNombre - 1);
-    std::memcpy(nombreCrudo.data(), nuevo.data(), n);
+    const std::size_t nLegacy = std::min(nTotal, kLargoNombre - 1);
+    if (nLegacy > 0) std::memcpy(nombreCrudo.data(), nuevo.data(), nLegacy);
+    if (nTotal > kLargoNombre - 1) formato = FormatoObjeto::FOB2;
 }
 
 Componente* Objeto::buscar(const std::string& tipo) {
@@ -106,8 +256,14 @@ void Objeto::sincronizarColliders() {
 }
 
 Resultado<Objeto> leerObjeto(const std::uint8_t* datos, std::size_t tamano) {
+    if (tamano >= 12 && datos[0] == 'F' && datos[1] == 'O' && datos[2] == 'B' && datos[3] == '2') {
+        Lector inFob2(datos, tamano);
+        return leerObjetoFob2(inFob2);
+    }
+
     Lector in(datos, tamano);
     Objeto o;
+    o.formato = FormatoObjeto::V1;
 
     if (in.booleano()) {
         const std::string tipo = in.cadena64(limites::kNombre);
@@ -142,7 +298,6 @@ Resultado<Objeto> leerObjeto(const std::uint8_t* datos, std::size_t tamano) {
         Componente c;
         c.nombreTipo = nombreTipo;
         if (!componentePorDefecto(nombreTipo, c.datos)) {
-            // Desde aca hasta el tag, bloque opaco.
             const std::size_t fin = buscarTrailer(datos, inicio, tamano);
             o.cantidadOpacos = cantidad - i;
             o.bytesOpacos.assign(datos + inicio, datos + fin);
@@ -176,32 +331,77 @@ Resultado<Objeto> leerObjeto(const std::uint8_t* datos, std::size_t tamano) {
     return o;
 }
 
-Bytes escribirObjeto(const Objeto& original) {
+Bytes escribirObjetoFob2(const Objeto& original) {
     Objeto o = original;
     o.sincronizarColliders();
 
+    const std::string nombreCompleto = o.nombre();
+    const bool nombreLargo = nombreCompleto.size() > kLargoNombre - 1;
+    const std::uint32_t flags = nombreLargo ? kFlagNombreExtendido : 0u;
+
     Escritor out;
-    out.booleano(o.transformOrigen.has_value());
+    out.u32(kMarcaFob2);
+    out.u32(kVersionFob2);
+    out.u32(flags);
+
+    out.u8(o.transformOrigen.has_value() ? 1u : 0u);
     if (o.transformOrigen) {
-        out.cadena64("TransformOrigin");
-        escribirTransform(out, *o.transformOrigen);
+        out.cadena32("TransformOrigin");
+        Escritor sub;
+        escribirTransform(sub, *o.transformOrigen);
+        const Bytes payload = sub.tomar();
+        out.u32(static_cast<std::uint32_t>(payload.size()));
+        out.crudo(payload);
     }
+
     out.booleano(o.activo);
     out.i32(o.id);
     out.i32(o.tam);
-    out.crudo(o.nombreCrudo.data(), kLargoNombre);
-    out.u64(o.componentes.size() + o.cantidadOpacos);
+    std::array<char, kLargoNombre> legacy{};
+    const std::size_t nLegacy = std::min(nombreCompleto.size(), kLargoNombre - 1);
+    if (nLegacy > 0) std::memcpy(legacy.data(), nombreCompleto.data(), nLegacy);
+    out.crudo(legacy.data(), kLargoNombre);
+
+    const std::uint32_t totalComp =
+        static_cast<std::uint32_t>(o.componentes.size() + o.opacosFob2.size());
+    out.u32(totalComp);
     for (const Componente& c : o.componentes) {
-        out.cadena64(c.nombreTipo.empty() ? std::string(nombreTipoDe(c.datos)) : c.nombreTipo);
-        escribirDatos(out, c.datos);
+        out.cadena32(c.nombreTipo.empty() ? std::string(nombreTipoDe(c.datos)) : c.nombreTipo);
+        Escritor sub;
+        escribirDatos(sub, c.datos);
+        const Bytes payload = sub.tomar();
+        out.u32(static_cast<std::uint32_t>(payload.size()));
+        out.crudo(payload);
     }
-    out.crudo(o.bytesOpacos);
+    for (const ComponenteOpaco& op : o.opacosFob2) {
+        out.cadena32(op.nombreTipo);
+        out.u32(static_cast<std::uint32_t>(op.payload.size()));
+        out.crudo(op.payload);
+    }
+
     const std::string tag = o.tag.empty() ? std::string("Untagged") : o.tag;
     out.u32(kMarcaTag);
     out.u32(kVersionTag);
     out.u32(static_cast<std::uint32_t>(tag.size()));
     out.crudo(tag.data(), tag.size());
+
+    if (nombreLargo) {
+        out.u32(kMarcaNombre);
+        out.u32(kVersionNombre);
+        out.u32(static_cast<std::uint32_t>(nombreCompleto.size()));
+        out.crudo(nombreCompleto.data(), nombreCompleto.size());
+    }
     return out.tomar();
+}
+
+Bytes escribirObjeto(const Objeto& original) {
+    Objeto o = original;
+    o.sincronizarColliders();
+    if (o.formato == FormatoObjeto::FOB2 || o.nombre().size() > kLargoNombre - 1 ||
+        !o.opacosFob2.empty()) {
+        return escribirObjetoFob2(o);
+    }
+    return escribirObjetoV1(o);
 }
 
 Objeto objetoNuevo(std::int32_t id, const std::string& nombre) {
@@ -230,6 +430,8 @@ void paraCadaRutaDeAsset(Objeto& objeto, F&& f) {
             f(a->clip);
         } else if (auto* sc = std::get_if<Script>(&c.datos)) {
             f(sc->ruta);
+        } else if (auto* img = std::get_if<ImagenUI>(&c.datos)) {
+            f(img->rutaTextura);
         }
     }
 }

@@ -36,6 +36,8 @@ struct Nodo {
 };
 
 struct Indice {
+    // Version del indice detectada (1 = sin cabecera, 2 = # FUNSHI_SCENE_VERSION 2).
+    int version = 1;
     // Vacio si el indice no tiene objetos (escena vacia).
     std::vector<Nodo> raices;
     // Lineas que el lector ignoro, igual que el motor (texto de la linea).
@@ -43,7 +45,7 @@ struct Indice {
 };
 
 Indice leerIndice(const std::string& texto);
-std::string escribirIndice(const std::vector<Nodo>& raices);
+std::string escribirIndice(const std::vector<Nodo>& raices, int version = 1);
 
 }  // namespace funshi::escena
 

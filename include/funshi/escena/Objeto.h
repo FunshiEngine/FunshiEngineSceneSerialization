@@ -31,33 +31,49 @@
 
 namespace funshi::escena {
 
-constexpr std::size_t kLargoNombre = 25;  // char inputName[25] del motor
+constexpr std::size_t kLargoNombre = 25;       // slot legacy en disco
+constexpr std::size_t kLargoNombreMaximo = 256;  // buffer maximo (255 bytes + NUL)
+
+enum class FormatoObjeto : std::uint32_t {
+    V1 = 1u,
+    FOB2 = 2u,
+};
+
+struct ComponenteOpaco {
+    std::string nombreTipo;
+    Bytes payload;
+};
 
 // Un objeto de la escena, tal como lo guarda Scene/ObjectN<id>.db.
 struct Objeto {
+    FormatoObjeto formato = FormatoObjeto::V1;
     std::optional<Transform> transformOrigen;
     bool activo = true;
     std::int32_t id = 0;
     std::int32_t tam = 1;
-    // Los 25 bytes del nombre tal cual estan en disco (el motor guarda el
-    // buffer entero, con lo que haya despues del '\0').
+    // Los 25 bytes del nombre legacy (para compatibilidad exacta con v1).
     std::array<char, kLargoNombre> nombreCrudo{};
+    // Nombre completo UTF-8 (hasta 255 bytes). Si supera 24 bytes se persiste
+    // en el bloque NAM1 de FOB2.
+    std::string nombreExtendido;
     std::vector<Componente> componentes;
 
-    // Componentes que la biblioteca todavia no sabe leer. Como el formato no
-    // guarda el largo de cada componente, desde el primero desconocido hasta
-    // el tag se conserva como un bloque de bytes, sin tocarlo.
+    // Componentes desconocidos en formato v1 (bloque opaco sin tamano).
     std::uint64_t cantidadOpacos = 0;
     Bytes bytesOpacos;
     std::string primerTipoOpaco;
 
+    // Componentes desconocidos individuales en formato FOB2 (con framing).
+    std::vector<ComponenteOpaco> opacosFob2;
+
     std::string tag = "Untagged";
 
     std::string nombre() const;
-    // Cambia el nombre (hasta 24 bytes; el resto se recorta) y limpia el buffer.
+    // Cambia el nombre (hasta 255 bytes; actualiza nombreCrudo con el prefijo
+    // legacy de 24 bytes y activa FOB2 si supera 24 bytes).
     void ponerNombre(const std::string& nombre);
 
-    bool tieneOpacos() const noexcept { return cantidadOpacos > 0; }
+    bool tieneOpacos() const noexcept { return cantidadOpacos > 0 || !opacosFob2.empty(); }
 
     // Busca el primer componente de un tipo. Nullptr si no esta.
     Componente* buscar(const std::string& tipo);
@@ -90,8 +106,10 @@ Resultado<Objeto> leerObjeto(const std::uint8_t* datos, std::size_t tamano);
 inline Resultado<Objeto> leerObjeto(const Bytes& datos) {
     return leerObjeto(datos.data(), datos.size());
 }
-// Escribe un ObjectN<id>.db. Sincroniza antes los colliders.
+// Escribe un ObjectN<id>.db respetando `objeto.formato` (V1 o FOB2).
 Bytes escribirObjeto(const Objeto& objeto);
+// Escribe un ObjectN<id>.db siempre en formato FOB2 (con NAM1 si nombre > 24).
+Bytes escribirObjetoFob2(const Objeto& objeto);
 
 // Rutas de assets de los componentes (Model, Material, SpriteRenderer,
 // AudioSource y Script). El motor las guarda en el .db relativas a la raiz de

@@ -17,7 +17,7 @@
 
 cmake_minimum_required(VERSION 3.16)
 
-project(FunshiEngineSceneSerialization VERSION 0.0.02 LANGUAGES CXX)
+project(FunshiEngineSceneSerialization VERSION 0.0.03 LANGUAGES CXX)
 
 # Por defecto se compilan las pruebas solo cuando este es el proyecto
 # principal; dentro de otro proyecto (el motor, el MCP) no.
@@ -46,6 +46,11 @@ add_library(funshi_escena
 add_library(funshi::escena ALIAS funshi_escena)
 
 target_compile_features(funshi_escena PUBLIC cxx_std_17)
+if(_funshi_escena_principal)
+    set(CMAKE_CXX_STANDARD 17)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    set(CMAKE_CXX_EXTENSIONS OFF)
+endif()
 target_include_directories(funshi_escena PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>)

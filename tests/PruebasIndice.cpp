@@ -60,3 +60,12 @@ PRUEBA(indice_marcadores_sueltos) {
     const Indice i = leerIndice("=>\nObjectN0.db\n<=\n<=\n");
     VERIFICAR_IGUAL(i.raices.size(), 1u);
 }
+
+PRUEBA(indice_cabecera_version_2) {
+    const std::string texto = "# FUNSHI_SCENE_VERSION 2\nObjectN0.db\n=>\nObjectN1.db\n<=\n";
+    const Indice i = leerIndice(texto);
+    VERIFICAR(i.avisos.empty());
+    VERIFICAR_IGUAL(i.version, 2);
+    VERIFICAR_IGUAL(i.raices.size(), 1u);
+    VERIFICAR_IGUAL(escribirIndice(i.raices, 2), texto);
+}

@@ -141,6 +141,7 @@ Resultado<Escena> Escena::cargar(const RutasEscena& rutas, const OpcionesEscena&
     if (!leerArchivo(rutas.indice(), crudo, &error))
         return Resultado<Escena>::fallo(error.empty() ? "no se pudo leer " + rutas.indice() : error);
     const Indice indice = leerIndice(std::string(crudo.begin(), crudo.end()));
+    e.versionFormato_ = indice.version;
     for (const std::string& aviso : indice.avisos)
         e.avisos_.push_back("linea ignorada del indice: '" + aviso + "'");
     if (indice.raices.empty()) return e;
@@ -150,8 +151,12 @@ Resultado<Escena> Escena::cargar(const RutasEscena& rutas, const OpcionesEscena&
 
     e.raiz_ = cargarNodo(indice.raices.back(), rutas, e.avisos_);
     // Como el deserialize de cada componente: rutas del .db contra la raiz.
-    recorrer(*e.raiz_, [&opciones](NodoEscena& nodo) {
-        if (nodo.cargado()) absolutizarRutasDeAssets(nodo.objeto, opciones.raizAssets);
+    recorrer(*e.raiz_, [&e, &opciones](NodoEscena& nodo) {
+        if (!nodo.cargado()) return;
+        if (nodo.objeto.formato == FormatoObjeto::FOB2 && e.versionFormato_ < 2) {
+            e.versionFormato_ = 2;
+        }
+        absolutizarRutasDeAssets(nodo.objeto, opciones.raizAssets);
     });
 
     // Manifiesto: tolerante como el motor; si falla se usan las rutas del .db.
@@ -188,6 +193,18 @@ Estado Escena::guardar(const RutasEscena& rutas) {
     }
 
     // 1. Los .db de cada objeto, con el TransformOrigin del padre.
+    bool usarFob2 = versionFormato_ >= 2;
+    if (raiz_ && !usarFob2) {
+        recorrer(*raiz_, [&usarFob2](const NodoEscena& nodo) {
+            if (!nodo.cargado()) return;
+            if (nodo.objeto.formato == FormatoObjeto::FOB2 ||
+                nodo.objeto.nombre().size() > kLargoNombre - 1 ||
+                !nodo.objeto.opacosFob2.empty()) {
+                usarFob2 = true;
+            }
+        });
+    }
+    const int versionEscritura = usarFob2 ? 2 : 1;
     std::unordered_set<std::int32_t> ids;
     std::function<Estado(NodoEscena&, const Transform*)> escribir =
         [&](NodoEscena& nodo, const Transform* transformPadre) -> Estado {
@@ -195,6 +212,7 @@ Estado Escena::guardar(const RutasEscena& rutas) {
         std::string error;
         if (nodo.cargado()) {
             Objeto copia = nodo.objeto;
+            if (usarFob2) copia.formato = FormatoObjeto::FOB2;
             if (transformPadre)
                 copia.transformOrigen = *transformPadre;
             else
@@ -226,7 +244,8 @@ Estado Escena::guardar(const RutasEscena& rutas) {
         escribirIndiceNodo(*raiz_, raices.back());
     }
     std::string error;
-    if (!escribirArchivoAtomico(rutas.indice(), escribirIndice(raices), &error)) return Estado::fallo(error);
+    if (!escribirArchivoAtomico(rutas.indice(), escribirIndice(raices, versionEscritura), &error))
+        return Estado::fallo(error);
 
     // 3. Manifiesto: las rutas de lo que la biblioteca conoce salen de los
     // componentes; el resto se conserva de la entrada anterior.

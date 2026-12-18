@@ -119,6 +119,8 @@ public:
 
     const std::vector<std::string>& avisos() const noexcept { return avisos_; }
     const OpcionesEscena& opciones() const noexcept { return opciones_; }
+    int versionFormato() const noexcept { return versionFormato_; }
+    void fijarVersionFormato(int version) noexcept { versionFormato_ = version >= 2 ? 2 : 1; }
 
     // Entradas del manifiesto leidas al cargar, con rutas absolutas si hay
     // raiz de assets. Al guardar se conservan las rutas de los componentes que
@@ -130,6 +132,7 @@ private:
     std::vector<std::string> avisos_;
     OpcionesEscena opciones_;
     Manifiesto manifiesto_;
+    int versionFormato_ = 1;
 };
 
 }  // namespace funshi::escena

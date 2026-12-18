@@ -94,6 +94,14 @@ void leerNivel(Lineas& lineas, std::vector<Nodo>& destino, bool esRaiz, Indice& 
     std::string linea;
     while (lineas.siguiente(linea)) {
         if (linea.empty()) continue;
+        if (linea.rfind("# FUNSHI_SCENE_VERSION ", 0) == 0) {
+            try {
+                const int v = std::stoi(linea.substr(23));
+                if (v >= 1) indice.version = v;
+            } catch (const std::exception&) {
+            }
+            continue;
+        }
         if (linea == "<=") return;
         if (linea == "=>") continue;
         std::int32_t id = 0;
@@ -141,8 +149,11 @@ Indice leerIndice(const std::string& texto) {
     return indice;
 }
 
-std::string escribirIndice(const std::vector<Nodo>& raices) {
+std::string escribirIndice(const std::vector<Nodo>& raices, int version) {
     std::string salida;
+    if (version >= 2 && !raices.empty()) {
+        salida += "# FUNSHI_SCENE_VERSION " + std::to_string(version) + "\n";
+    }
     for (const Nodo& raiz : raices) escribirNodo(raiz, salida);
     return salida;
 }

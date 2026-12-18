@@ -33,7 +33,8 @@ namespace funshi::escena {
 // pueden pasar al formato del prefab.
 // Con `raizAssets`, las rutas de assets se guardan relativas a ella, como el
 // motor; al leer se vuelven a absolutizar.
-Resultado<Bytes> escribirPrefab(const NodoEscena& nodo, const std::string& raizAssets = {});
+Resultado<Bytes> escribirPrefab(const NodoEscena& nodo, const std::string& raizAssets = {},
+                                std::uint32_t version = 0);
 
 // Lee un .prefab. Como el motor al instanciar, los objetos vuelven con id 0
 // (Escena::insertar les da uno libre).

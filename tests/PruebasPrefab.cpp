@@ -105,3 +105,22 @@ PRUEBA(prefab_rutas_de_assets_relativas) {
     VERIFICAR_OK(leido);
     if (leido.ok()) VERIFICAR_IGUAL(leido->objeto.datos<Model>()->ruta, std::string("/p/srcDemo/arbol.obj"));
 }
+
+PRUEBA(prefab_v2_y_v3_nombres_largos) {
+    NodoEscena raiz;
+    raiz.objeto = objetoNuevo(0, "panel_configuracion_audio_principal_v3");
+    NodoEscena hijo;
+    hijo.objeto = objetoNuevo(1, "btn_opc_musica_partida_acento");
+    hijo.objeto.agregar(Color{{0.1f, 0.2f, 0.3f}});
+    raiz.hijos.push_back(hijo);
+
+    Resultado<Bytes> b3 = escribirPrefab(raiz);
+    VERIFICAR_OK(b3);
+    if (!b3.ok()) return;
+    Resultado<NodoEscena> leido = leerPrefab(*b3);
+    VERIFICAR_OK(leido);
+    if (!leido.ok()) return;
+    VERIFICAR_IGUAL(leido->objeto.nombre(), std::string("panel_configuracion_audio_principal_v3"));
+    VERIFICAR_IGUAL(leido->hijos.size(), 1u);
+    VERIFICAR_IGUAL(leido->hijos[0].objeto.nombre(), std::string("btn_opc_musica_partida_acento"));
+}

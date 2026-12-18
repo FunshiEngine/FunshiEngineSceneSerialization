@@ -20,11 +20,18 @@
 #include "funshi/escena/Escenas.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <random>
 #include <set>
+#if defined(_WIN32)
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -152,7 +159,15 @@ bool escribir(const std::string& ruta, const Indice& indice, std::string& error)
     std::error_code ec;
     const fs::path destino(ruta);
     if (destino.has_parent_path()) fs::create_directories(destino.parent_path(), ec);
-    const fs::path temporal = destino.string() + ".tmp";
+    static std::atomic<std::uint64_t> contadorTmp{1};
+#if defined(_WIN32)
+    const int pid = _getpid();
+#else
+    const int pid = static_cast<int>(getpid());
+#endif
+    const fs::path temporal =
+        destino.string() + ".tmp." + std::to_string(pid) + "." +
+        std::to_string(contadorTmp.fetch_add(1, std::memory_order_relaxed));
     {
         std::ofstream f(temporal, std::ios::trunc);
         if (!f) {

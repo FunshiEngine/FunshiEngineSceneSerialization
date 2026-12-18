@@ -193,5 +193,39 @@ PRUEBA(objeto_quitar_y_buscar) {
     VERIFICAR(o.quitar("Light"));
     VERIFICAR(!o.quitar("Light"));
     o.ponerNombre(std::string(40, 'n'));
-    VERIFICAR_IGUAL(o.nombre().size(), 24u);
+    VERIFICAR_IGUAL(o.nombre().size(), 40u);
+    o.ponerNombre(std::string(300, 'm'));
+    VERIFICAR_IGUAL(o.nombre().size(), kLargoNombreMaximo - 1);
+}
+
+PRUEBA(objeto_fob2_nam1_y_opaco_intermedio) {
+    Objeto o = objetoNuevo(7, "btn_opc_musica_partida_acento");
+    o.formato = FormatoObjeto::FOB2;
+    o.tag = "BotonUI";
+    Transform origen;
+    origen.posicion[0] = 1.0f;
+    origen.posicion[1] = 2.0f;
+    origen.posicion[2] = 3.0f;
+    o.transformOrigen = origen;
+    Color col;
+    col.rgb[0] = 0.2f;
+    col.rgb[1] = 0.5f;
+    col.rgb[2] = 0.8f;
+    o.agregar(col);
+    o.opacosFob2.push_back({"ComponenteFuturo", Bytes{1, 2, 3, 4, 5}});
+
+    const Bytes bin = escribirObjeto(o);
+    VERIFICAR(bin.size() >= 12 && bin[0] == 'F' && bin[1] == 'O' && bin[2] == 'B' && bin[3] == '2');
+
+    Resultado<Objeto> leido = leerObjeto(bin);
+    VERIFICAR_OK(leido);
+    if (!leido.ok()) return;
+    VERIFICAR(leido->formato == FormatoObjeto::FOB2);
+    VERIFICAR_IGUAL(leido->nombre(), std::string("btn_opc_musica_partida_acento"));
+    VERIFICAR_IGUAL(leido->tag, std::string("BotonUI"));
+    VERIFICAR(leido->transformOrigen.has_value());
+    VERIFICAR(leido->datos<Color>() != nullptr);
+    VERIFICAR_IGUAL(leido->opacosFob2.size(), 1u);
+    VERIFICAR_IGUAL(leido->opacosFob2[0].nombreTipo, std::string("ComponenteFuturo"));
+    VERIFICAR_IGUAL(leido->opacosFob2[0].payload.size(), 5u);
 }
