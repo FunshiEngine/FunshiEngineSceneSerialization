@@ -46,6 +46,10 @@ constexpr std::uint32_t kMarcaImagenUI = 0x31554D49u;         // "IMU1"
 constexpr std::uint32_t kMarcaPanelUI = 0x31554E50u;          // "PNU1"
 constexpr std::uint32_t kMarcaTextoUI = 0x31555854u;          // "TXU1"
 constexpr std::uint32_t kMarcaBotonUI = 0x31555442u;          // "BTU1"
+// Efecto de pantalla: version 1 con marca, version y largo, como el Canvas.
+constexpr std::uint32_t kMarcaEfectoPantalla = 0x31504645u;   // "EFP1"
+// Tope de parametros por efecto: un largo danado no reserva memoria de mas.
+constexpr std::uint32_t kMaxParametrosEfecto = 64;
 constexpr std::uint32_t kVersionUI = 1;
 constexpr char kMaterialV1[4] = {'F', 'M', 't', 'A'};
 constexpr char kMaterialV2[4] = {'F', 'M', 't', 'B'};
@@ -410,6 +414,66 @@ void leerBotonUI(Lector& in, BotonUI& b) {
     in.f32s(b.colorSobre, 4);
     in.f32s(b.colorPulsado, 4);
     cerrarBloqueUI(in, fin, "BotonUI");
+}
+
+// ---- Efecto de pantalla ----
+
+void escribirEfectoPantalla(Escritor& out, const EfectoPantalla& f) {
+    escribirBloqueUI(out, kMarcaEfectoPantalla, [&f](Escritor& e) {
+        e.cadena32(f.shader);
+        e.u8(f.modo);
+        e.cadena32(f.camara);
+        e.u8(f.forma);
+        e.f32s(f.tamano, 3);
+        e.f32(f.distanciaMezcla);
+        e.i32(f.prioridad);
+        e.i32(f.orden);
+        e.f32(f.intensidad);
+        e.f32(f.fundidoEntrada);
+        e.f32(f.fundidoSalida);
+        e.booleano(f.previsualizarEnEditor);
+        e.u32(static_cast<std::uint32_t>(f.parametros.size()));
+        for (const ParametroEfecto& p : f.parametros) {
+            e.cadena32(p.nombre);
+            e.u8(p.tipo);
+            e.f32s(p.valor, 4);
+            e.cadena32(p.ruta);
+        }
+    });
+}
+
+void leerEfectoPantalla(Lector& in, EfectoPantalla& f) {
+    std::size_t fin = 0;
+    if (!abrirBloqueUI(in, kMarcaEfectoPantalla, "EfectoPantalla", fin)) return;
+    f.shader = in.cadena32(limites::kRuta);
+    f.modo = in.u8();
+    f.camara = in.cadena32(limites::kNombre);
+    f.forma = in.u8();
+    in.f32s(f.tamano, 3);
+    f.distanciaMezcla = in.f32();
+    f.prioridad = in.i32();
+    f.orden = in.i32();
+    f.intensidad = in.f32();
+    f.fundidoEntrada = in.f32();
+    f.fundidoSalida = in.f32();
+    f.previsualizarEnEditor = in.booleano();
+    const std::uint32_t cantidad = in.u32();
+    if (!in.ok()) return;
+    if (cantidad > kMaxParametrosEfecto) {
+        in.fallar("EfectoPantalla con demasiados parametros");
+        return;
+    }
+    f.parametros.clear();
+    f.parametros.reserve(cantidad);
+    for (std::uint32_t i = 0; i < cantidad && in.ok(); ++i) {
+        ParametroEfecto p;
+        p.nombre = in.cadena32(limites::kNombre);
+        p.tipo = in.u8();
+        in.f32s(p.valor, 4);
+        p.ruta = in.cadena32(limites::kRuta);
+        f.parametros.push_back(std::move(p));
+    }
+    cerrarBloqueUI(in, fin, "EfectoPantalla");
 }
 
 // ---- Light ----
@@ -876,6 +940,7 @@ const char* nombreTipoDe(const DatosComponente& datos) {
             else if constexpr (std::is_same_v<T, PanelUI>) return "PanelUI";
             else if constexpr (std::is_same_v<T, TextoUI>) return "TextoUI";
             else if constexpr (std::is_same_v<T, BotonUI>) return "BotonUI";
+            else if constexpr (std::is_same_v<T, EfectoPantalla>) return "EfectoPantalla";
             else static_assert(kSiempreFalso<T>, "componente sin nombre");
         },
         datos);
@@ -902,6 +967,7 @@ bool componentePorDefecto(const std::string& tipo, DatosComponente& salida) {
     else if (simple == "PanelUI") salida = PanelUI{};
     else if (simple == "TextoUI") salida = TextoUI{};
     else if (simple == "BotonUI") salida = BotonUI{};
+    else if (simple == "EfectoPantalla") salida = EfectoPantalla{};
     else return false;
     return true;
 }
@@ -911,7 +977,7 @@ const std::vector<std::string>& tiposSoportados() {
         "Transform", "Color",  "Model",     "Material",     "SpriteRenderer", "CameraComponent",
         "Light",     "AudioSource", "RigidBody", "CubeCollider", "EsfereCollider", "Script",
         "PropiedadesEscena", "Canvas", "RectTransformUI", "ImagenUI", "PanelUI", "TextoUI",
-        "BotonUI"};
+        "BotonUI", "EfectoPantalla"};
     return tipos;
 }
 
@@ -925,7 +991,7 @@ const std::vector<std::string>& tiposDelMotor() {
         "Script",          "AudioSource",     "Musica",             "EmisorParticulas",
         "AnimadorTransform", "AnimadorEsqueletico", "InterfaceComponent", "InterfazGrafica",
         "PropiedadesEscena", "Canvas",              "RectTransformUI",    "ImagenUI",
-        "PanelUI",           "TextoUI",             "BotonUI"};
+        "PanelUI",           "TextoUI",             "BotonUI",            "EfectoPantalla"};
     return tipos;
 }
 
@@ -955,6 +1021,7 @@ void escribirDatos(Escritor& out, const DatosComponente& datos) {
             else if constexpr (std::is_same_v<T, PanelUI>) escribirPanelUI(out, d);
             else if constexpr (std::is_same_v<T, TextoUI>) escribirTextoUI(out, d);
             else if constexpr (std::is_same_v<T, BotonUI>) escribirBotonUI(out, d);
+            else if constexpr (std::is_same_v<T, EfectoPantalla>) escribirEfectoPantalla(out, d);
             else static_assert(kSiempreFalso<T>, "componente sin escritor");
         },
         datos);
@@ -983,6 +1050,7 @@ void leerDatos(Lector& in, DatosComponente& datos) {
             else if constexpr (std::is_same_v<T, PanelUI>) leerPanelUI(in, d);
             else if constexpr (std::is_same_v<T, TextoUI>) leerTextoUI(in, d);
             else if constexpr (std::is_same_v<T, BotonUI>) leerBotonUI(in, d);
+            else if constexpr (std::is_same_v<T, EfectoPantalla>) leerEfectoPantalla(in, d);
             else static_assert(kSiempreFalso<T>, "componente sin lector");
         },
         datos);

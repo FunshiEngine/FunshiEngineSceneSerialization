@@ -345,8 +345,8 @@ PRUEBA(componentes_nombres) {
     VERIFICAR_IGUAL(nombreSimpleTipo("class Transform"), std::string("Transform"));
     VERIFICAR_IGUAL(nombreSimpleTipo("struct funshi::Light"), std::string("Light"));
     VERIFICAR_IGUAL(nombreSimpleTipo("Camera"), std::string("CameraComponent"));
-    VERIFICAR_IGUAL(tiposSoportados().size(), 19u);
-    VERIFICAR_IGUAL(tiposDelMotor().size(), 35u);
+    VERIFICAR_IGUAL(tiposSoportados().size(), 20u);
+    VERIFICAR_IGUAL(tiposDelMotor().size(), 36u);
     DatosComponente d;
     VERIFICAR(!componentePorDefecto("Skybox", d));
     VERIFICAR(componentePorDefecto("class CubeCollider", d));
@@ -579,4 +579,139 @@ PRUEBA(componentes_canvas_sin_campos_de_camara_y_mundo) {
     VERIFICAR_IGUAL(leido.camara, std::string());
     VERIFICAR_IGUAL(leido.distancia, 5.f);
     VERIFICAR_IGUAL(leido.pixelesPorUnidad, 100.f);
+}
+
+// ---- EfectoPantalla ----
+
+namespace {
+EfectoPantalla efectoDeZona() {
+    EfectoPantalla f;
+    f.shader = "Shaders/recuerdo.frag";
+    f.modo = EfectoPantalla::Zona;
+    f.camara = "Camara jugador";
+    f.forma = EfectoPantalla::Esfera;
+    f.tamano[0] = 6.5f;
+    f.distanciaMezcla = 1.5f;
+    f.prioridad = 3;
+    f.orden = -2;
+    f.intensidad = 0.75f;
+    f.fundidoEntrada = 0.5f;
+    f.fundidoSalida = 1.25f;
+    f.previsualizarEnEditor = false;
+    ParametroEfecto fuerza;
+    fuerza.nombre = "uFuerza";
+    fuerza.valor[0] = 0.4f;
+    ParametroEfecto tinte;
+    tinte.nombre = "uTinte";
+    tinte.tipo = ParametroEfecto::ColorRGBA;
+    tinte.valor[0] = 1.f;
+    tinte.valor[1] = 0.5f;
+    tinte.valor[2] = 0.25f;
+    tinte.valor[3] = 0.8f;
+    ParametroEfecto ruido;
+    ruido.nombre = "uRuido";
+    ruido.tipo = ParametroEfecto::Textura;
+    ruido.ruta = "Texturas/ruido.png";
+    f.parametros = {fuerza, tinte, ruido};
+    return f;
+}
+}  // namespace
+
+PRUEBA(componentes_efecto_pantalla_por_defecto) {
+    DatosComponente d;
+    VERIFICAR(componentePorDefecto("EfectoPantalla", d));
+    VERIFICAR_IGUAL(std::string(nombreTipoDe(d)), std::string("EfectoPantalla"));
+    const EfectoPantalla& f = std::get<EfectoPantalla>(d);
+    VERIFICAR_IGUAL(f.modo, std::uint8_t(EfectoPantalla::Camara));
+    VERIFICAR_IGUAL(f.intensidad, 1.f);
+    VERIFICAR(f.previsualizarEnEditor);
+    VERIFICAR(f.parametros.empty());
+    VERIFICAR(idaYVuelta(f));
+    const auto& soportados = tiposSoportados();
+    VERIFICAR(std::find(soportados.begin(), soportados.end(), "EfectoPantalla") != soportados.end());
+    const auto& delMotor = tiposDelMotor();
+    VERIFICAR(std::find(delMotor.begin(), delMotor.end(), "EfectoPantalla") != delMotor.end());
+}
+
+PRUEBA(componentes_efecto_pantalla_con_valores) {
+    const EfectoPantalla f = efectoDeZona();
+    VERIFICAR(idaYVuelta(f));
+    bool ok = false, fin = false;
+    const EfectoPantalla leido = leerComo<EfectoPantalla>(bytesDe(f), &ok, &fin);
+    VERIFICAR(ok);
+    VERIFICAR(fin);
+    VERIFICAR_IGUAL(leido.shader, std::string("Shaders/recuerdo.frag"));
+    VERIFICAR_IGUAL(leido.modo, std::uint8_t(EfectoPantalla::Zona));
+    VERIFICAR_IGUAL(leido.camara, std::string("Camara jugador"));
+    VERIFICAR_IGUAL(leido.forma, std::uint8_t(EfectoPantalla::Esfera));
+    VERIFICAR_IGUAL(leido.tamano[0], 6.5f);
+    VERIFICAR_IGUAL(leido.distanciaMezcla, 1.5f);
+    VERIFICAR_IGUAL(leido.prioridad, 3);
+    VERIFICAR_IGUAL(leido.orden, -2);
+    VERIFICAR_IGUAL(leido.intensidad, 0.75f);
+    VERIFICAR_IGUAL(leido.fundidoEntrada, 0.5f);
+    VERIFICAR_IGUAL(leido.fundidoSalida, 1.25f);
+    VERIFICAR(!leido.previsualizarEnEditor);
+    VERIFICAR_IGUAL(leido.parametros.size(), 3u);
+    VERIFICAR_IGUAL(leido.parametros[0].nombre, std::string("uFuerza"));
+    VERIFICAR_IGUAL(leido.parametros[0].valor[0], 0.4f);
+    VERIFICAR_IGUAL(leido.parametros[1].tipo, std::uint8_t(ParametroEfecto::ColorRGBA));
+    VERIFICAR_IGUAL(leido.parametros[1].valor[3], 0.8f);
+    VERIFICAR_IGUAL(leido.parametros[2].tipo, std::uint8_t(ParametroEfecto::Textura));
+    VERIFICAR_IGUAL(leido.parametros[2].ruta, std::string("Texturas/ruido.png"));
+}
+
+PRUEBA(componentes_efecto_pantalla_formato) {
+    const Bytes b = bytesDe(EfectoPantalla{});
+    Lector cabecera(b);
+    VERIFICAR_IGUAL(cabecera.u32(), 0x31504645u);  // "EFP1"
+    VERIFICAR_IGUAL(cabecera.u32(), 1u);
+    // shader y camara vacios (4 + 4), modo y forma (1 + 1), tamano (12),
+    // mezcla (4), prioridad y orden (4 + 4), intensidad y fundidos (12),
+    // previsualizar (1) y cantidad de parametros (4).
+    VERIFICAR_IGUAL(cabecera.u32(), 4u + 1u + 4u + 1u + 12u + 4u + 8u + 12u + 1u + 4u);
+}
+
+PRUEBA(componentes_efecto_pantalla_danado) {
+    Bytes malaMarca = bytesDe(EfectoPantalla{});
+    malaMarca[0] = 0;
+    bool ok = true;
+    leerComo<EfectoPantalla>(malaMarca, &ok);
+    VERIFICAR(!ok);
+
+    Bytes cortado = bytesDe(efectoDeZona());
+    cortado.resize(cortado.size() - 6);
+    ok = true;
+    leerComo<EfectoPantalla>(cortado, &ok);
+    VERIFICAR(!ok);
+
+    // Mas parametros que el tope: se rechaza sin reservar memoria.
+    EfectoPantalla muchos;
+    muchos.parametros.resize(65);
+    ok = true;
+    leerComo<EfectoPantalla>(bytesDe(muchos), &ok);
+    VERIFICAR(!ok);
+}
+
+PRUEBA(componentes_efecto_pantalla_version_nueva) {
+    // Un efecto de una version futura con 3 bytes mas al final del bloque: se
+    // leen los campos conocidos y se saltan los demas.
+    Bytes b = bytesDe(efectoDeZona());
+    Lector cabecera(b);
+    cabecera.u32();
+    cabecera.u32();
+    const std::uint32_t largo = cabecera.u32();
+    Escritor nuevo;
+    nuevo.u32(largo + 3u);
+    const Bytes l = nuevo.tomar();
+    std::copy(l.begin(), l.end(), b.begin() + 8);
+    b[4] = 2;
+    b.insert(b.end(), 3, 0xAB);
+    b.push_back(0x66);
+    Lector in(b);
+    DatosComponente d = EfectoPantalla{};
+    leerDatos(in, d);
+    VERIFICAR(in.ok());
+    VERIFICAR_IGUAL(std::get<EfectoPantalla>(d).parametros.size(), 3u);
+    VERIFICAR_IGUAL(in.u8(), 0x66u);
 }

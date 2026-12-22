@@ -377,6 +377,109 @@ void visitar(Campos& c, BotonUI& d) {
     c.numeros("pressedColor", d.colorPulsado, 4);
 }
 
+// ---- Efecto de pantalla ----------------------------------------------------
+
+const std::vector<const char*>& nombresTipoParametro() {
+    static const std::vector<const char*> nombres = {"float", "vec2", "vec3", "vec4", "color",
+                                                     "texture"};
+    return nombres;
+}
+
+// Cantidad de componentes de valor que usa cada tipo (la textura usa la ruta).
+std::size_t componentesTipoParametro(std::uint8_t tipo) {
+    switch (tipo) {
+        case ParametroEfecto::Flotante: return 1;
+        case ParametroEfecto::Vec2: return 2;
+        case ParametroEfecto::Vec3: return 3;
+        case ParametroEfecto::Vec4:
+        case ParametroEfecto::ColorRGBA: return 4;
+        default: return 0;
+    }
+}
+
+json parametrosEfectoAJson(const std::vector<ParametroEfecto>& parametros) {
+    json lista = json::array();
+    for (const ParametroEfecto& p : parametros) {
+        json j;
+        j["name"] = p.nombre;
+        const auto& nombres = nombresTipoParametro();
+        if (p.tipo < nombres.size()) j["type"] = nombres[p.tipo];
+        else j["type"] = p.tipo;
+        const std::size_t n = componentesTipoParametro(p.tipo);
+        if (p.tipo == ParametroEfecto::Textura) {
+            j["path"] = p.ruta;
+        } else if (n == 1) {
+            j["value"] = numeroJson(p.valor[0]);
+        } else {
+            j["value"] = json::array();
+            for (std::size_t i = 0; i < n; ++i) j["value"].push_back(numeroJson(p.valor[i]));
+        }
+        lista.push_back(std::move(j));
+    }
+    return lista;
+}
+
+std::string jsonAParametrosEfecto(const json& j, std::vector<ParametroEfecto>& salida) {
+    if (!j.is_array()) return "parameters debe ser una lista";
+    if (j.size() > 64) return "parameters admite hasta 64 elementos";
+    std::vector<ParametroEfecto> leidos;
+    for (const json& x : j) {
+        if (!x.is_object()) return "cada parametro es un objeto {name, type, value|path}";
+        ParametroEfecto p;
+        if (!x.contains("name") || !x["name"].is_string() || x["name"].get<std::string>().empty())
+            return "parametro sin name";
+        p.nombre = x["name"].get<std::string>();
+        if (!x.contains("type") || !x["type"].is_string()) return "parametro sin type";
+        const std::string tipo = x["type"].get<std::string>();
+        const auto& nombres = nombresTipoParametro();
+        bool conocido = false;
+        for (std::size_t i = 0; i < nombres.size(); ++i)
+            if (tipo == nombres[i]) {
+                p.tipo = static_cast<std::uint8_t>(i);
+                conocido = true;
+            }
+        if (!conocido) return "type de parametro desconocido: " + tipo;
+        const std::size_t n = componentesTipoParametro(p.tipo);
+        if (p.tipo == ParametroEfecto::Textura) {
+            if (!x.contains("path") || !x["path"].is_string()) return "parametro texture sin path";
+            p.ruta = x["path"].get<std::string>();
+        } else if (n == 1) {
+            if (!x.contains("value") || !esNumero(x["value"])) return "parametro float sin value numerico";
+            p.valor[0] = static_cast<float>(x["value"].get<double>());
+        } else {
+            const json* v = x.contains("value") ? &x["value"] : nullptr;
+            if (!v || !v->is_array() || v->size() != n)
+                return "parametro " + tipo + " necesita value con " + std::to_string(n) + " numeros";
+            for (std::size_t i = 0; i < n; ++i) {
+                if (!esNumero((*v)[i])) return "value de " + p.nombre + " con un elemento no numerico";
+                p.valor[i] = static_cast<float>((*v)[i].get<double>());
+            }
+        }
+        leidos.push_back(std::move(p));
+    }
+    salida = std::move(leidos);
+    return "";
+}
+
+void visitar(Campos& c, EfectoPantalla& d) {
+    c.texto("shader", d.shader);
+    enumeradoByte(c, "mode", d.modo, {"camera", "zone"});
+    c.texto("camera", d.camara);
+    enumeradoByte(c, "shape", d.forma, {"box", "sphere"});
+    c.numeros("size", d.tamano, 3);
+    c.numero("blendDistance", d.distanciaMezcla);
+    c.entero("priority", d.prioridad);
+    c.entero("order", d.orden);
+    c.numero("intensity", d.intensidad);
+    c.numero("fadeIn", d.fundidoEntrada);
+    c.numero("fadeOut", d.fundidoSalida);
+    c.booleano("previewInEditor", d.previsualizarEnEditor);
+    c.libre(
+        "parameters", "[{name, type: float|vec2|vec3|vec4|color|texture, value|path}]",
+        [&d](json& j) { j = parametrosEfectoAJson(d.parametros); },
+        [&d](const json& j) { return jsonAParametrosEfecto(j, d.parametros); });
+}
+
 // ---- Valores SerializeField de un Script ---------------------------------
 
 json valoresAJson(const std::vector<ValorCampo>& valores);
