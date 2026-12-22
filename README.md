@@ -13,10 +13,10 @@ La usa primero FunshiEngineOpenGL y después FunshiEngineMCP, para que el format
 
 ## Qué soporta
 
-Lee y escribe 19 componentes: `Transform`, `Color`, `Model`, `Material`, `SpriteRenderer`,
+Lee y escribe 20 componentes: `Transform`, `Color`, `Model`, `Material`, `SpriteRenderer`,
 `CameraComponent`, `Light`, `AudioSource`, `RigidBody`, `CubeCollider`, `EsfereCollider`, `Script`
-(con sus campos `SerializeField`), `PropiedadesEscena` y los del Canvas: `Canvas`, `RectTransformUI`,
-`ImagenUI`, `PanelUI`, `TextoUI` y `BotonUI`. Los demás componentes del motor se conservan
+(con sus campos `SerializeField`), `PropiedadesEscena`, los del Canvas (`Canvas`, `RectTransformUI`,
+`ImagenUI`, `PanelUI`, `TextoUI` y `BotonUI`) y `EfectoPantalla`. Los demás componentes del motor se conservan
 como un bloque de bytes sin tocar, así que cargar y guardar una escena nunca pierde datos.
 
 `PropiedadesEscena` va solo en la raíz (`ObjectN0.db`) y es su último componente: luz ambiente, niebla,
@@ -26,6 +26,12 @@ nueva se saltan al leer.
 Los elementos de un Canvas son objetos hijos (a cualquier profundidad) del objeto que tiene el
 componente `Canvas`; cada uno lleva `RectTransformUI` (anclas, pivote, posición y tamaño respecto al
 padre) y un componente visual. Sus bloques también llevan marca, versión y largo.
+
+`EfectoPantalla` aplica un shader de postproceso del proyecto (`.frag`/`.glsl`) a la imagen de la escena,
+fijo en una cámara (modo `camera`) o en una zona del mundo (modo `zone`: caja o esfera con el Transform
+del objeto y una distancia de mezcla en el borde). Guarda intensidad, orden en la cadena, prioridad,
+fundidos y los valores de los uniforms del shader (`float`, `vec2`, `vec3`, `vec4`, `color` o `texture`).
+Su bloque también lleva marca, versión y largo.
 
 Igual que el motor, un objeto que no se puede leer no impide cargar el resto: queda en el árbol con
 su error y sus bytes originales, que se vuelven a escribir tal cual.

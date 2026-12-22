@@ -284,11 +284,57 @@ struct BotonUI {
     float colorPulsado[4] = {0.16f, 0.17f, 0.20f, 1.f};
 };
 
+// ---- Efecto de pantalla ----
+//
+// Un shader de postproceso del proyecto (.frag/.glsl) aplicado a la imagen de
+// la escena. Igual que el Canvas: el bloque lleva marca, version y largo.
+
+// Un uniform del shader con el valor que le dio el usuario.
+struct ParametroEfecto {
+    enum Tipo : std::uint8_t { Flotante = 0, Vec2 = 1, Vec3 = 2, Vec4 = 3, ColorRGBA = 4, Textura = 5 };
+    std::string nombre;
+    std::uint8_t tipo = Flotante;
+    // Componentes usados segun el tipo (1 a 4); el resto queda en 0.
+    float valor[4] = {0.f, 0.f, 0.f, 0.f};
+    // Tipo Textura: ruta relativa a la raiz de assets.
+    std::string ruta;
+};
+
+struct EfectoPantalla {
+    // 0 Camara: fijo en camara, se aplica siempre que esa camara dibuja.
+    // 1 Zona: fijo en una zona del mundo, se aplica con la camara adentro.
+    enum Modo : std::uint8_t { Camara = 0, Zona = 1 };
+    enum Forma : std::uint8_t { Caja = 0, Esfera = 1 };
+    // Shader del proyecto, relativo a la raiz de assets.
+    std::string shader;
+    std::uint8_t modo = Camara;
+    // Modo Camara: nombre del objeto con la camara (vacio: la del propio
+    // objeto o, si no tiene, la camara activa del juego).
+    std::string camara;
+    // Modo Zona: forma con el Transform del objeto. Caja: medidas en x, y, z;
+    // esfera: tamano[0] es el radio.
+    std::uint8_t forma = Caja;
+    float tamano[3] = {10.f, 10.f, 10.f};
+    // Distancia hacia adentro del borde en la que la intensidad sube de 0 a 1.
+    float distanciaMezcla = 2.f;
+    // Zonas superpuestas: la de mayor prioridad pesa mas.
+    std::int32_t prioridad = 0;
+    // Posicion en la cadena de efectos: el menor se aplica primero.
+    std::int32_t orden = 0;
+    float intensidad = 1.f;
+    // Segundos de fundido al activarse y al desactivarse.
+    float fundidoEntrada = 0.f;
+    float fundidoSalida = 0.f;
+    // Si el visor del editor lo muestra fuera de Play (en Play siempre).
+    bool previsualizarEnEditor = true;
+    std::vector<ParametroEfecto> parametros;
+};
+
 using DatosComponente =
     std::variant<Transform, Color, Model, Material, SpriteRenderer, CameraComponent, Light,
                  AudioSource, RigidBody, CubeCollider, EsfereCollider, Script,
                  PropiedadesEscena, Canvas, RectTransformUI, ImagenUI, PanelUI, TextoUI,
-                 BotonUI>;
+                 BotonUI, EfectoPantalla>;
 
 // Un componente con el nombre de tipo con que se guarda en el .db.
 struct Componente {

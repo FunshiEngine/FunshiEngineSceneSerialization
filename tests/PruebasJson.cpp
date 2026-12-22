@@ -165,3 +165,43 @@ PRUEBA(json_objeto_y_nodo) {
     VERIFICAR_IGUAL(j["children"][0]["loadError"].get<std::string>(), std::string("corrupto"));
     VERIFICAR_IGUAL(jerarquiaAJson(n)["children"].size(), 1u);
 }
+
+PRUEBA(json_efecto_pantalla) {
+    DatosComponente d = EfectoPantalla{};
+    VERIFICAR_OK(aplicarJson(
+        json{{"shader", "Shaders/sodio.frag"}, {"mode", "zone"}, {"shape", "sphere"},
+             {"size", {4, 4, 4}}, {"blendDistance", 1.5}, {"priority", 2}, {"intensity", 0.5},
+             {"parameters",
+              {{{"name", "uFuerza"}, {"type", "float"}, {"value", 0.3}},
+               {{"name", "uTinte"}, {"type", "color"}, {"value", {1, 0.5, 0.25, 1}}},
+               {{"name", "uRuido"}, {"type", "texture"}, {"path", "Texturas/ruido.png"}}}}},
+        d));
+    const EfectoPantalla& f = std::get<EfectoPantalla>(d);
+    VERIFICAR_IGUAL(f.shader, std::string("Shaders/sodio.frag"));
+    VERIFICAR_IGUAL(f.modo, std::uint8_t(EfectoPantalla::Zona));
+    VERIFICAR_IGUAL(f.forma, std::uint8_t(EfectoPantalla::Esfera));
+    VERIFICAR_IGUAL(f.prioridad, 2);
+    VERIFICAR_IGUAL(f.parametros.size(), 3u);
+    VERIFICAR_IGUAL(f.parametros[1].valor[2], 0.25f);
+    VERIFICAR_IGUAL(f.parametros[2].ruta, std::string("Texturas/ruido.png"));
+
+    // Ida y vuelta por JSON.
+    Componente c;
+    c.nombreTipo = "EfectoPantalla";
+    c.datos = d;
+    const json salida = componenteAJson(c);
+    VERIFICAR_IGUAL(salida["mode"].get<std::string>(), std::string("zone"));
+    VERIFICAR_IGUAL(salida["parameters"].size(), 3u);
+    VERIFICAR_IGUAL(salida["parameters"][2]["path"].get<std::string>(), std::string("Texturas/ruido.png"));
+
+    // Errores: modo desconocido, tipo de parametro desconocido, cantidad de
+    // valores que no coincide con el tipo.
+    VERIFICAR(!aplicarJson(json{{"mode", "screen"}}, d).ok());
+    VERIFICAR(!aplicarJson(json{{"parameters", {{{"name", "x"}, {"type", "mat4"}, {"value", 1}}}}}, d).ok());
+    VERIFICAR(!aplicarJson(json{{"parameters", {{{"name", "x"}, {"type", "vec3"}, {"value", {1, 2}}}}}}, d).ok());
+    // Un error no deja parametros a medias.
+    VERIFICAR_IGUAL(std::get<EfectoPantalla>(d).parametros.size(), 3u);
+
+    const json esquema = esquemaComponente("EfectoPantalla");
+    VERIFICAR(esquema.dump().find("parameters") != std::string::npos);
+}
