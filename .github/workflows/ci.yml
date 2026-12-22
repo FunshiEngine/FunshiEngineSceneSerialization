@@ -29,7 +29,7 @@ jobs:
     name: Linux (GCC, ASan + UBSan)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Instalar Ninja
         # El repositorio de Microsoft del runner a veces responde 403 y hace
         # fallar apt-get update; no se usa, asi que se quita.
@@ -48,7 +48,7 @@ jobs:
     name: Windows (MSVC)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configurar
         run: cmake -B build
       - name: Compilar
@@ -65,10 +65,10 @@ jobs:
     env:
       MOTOR_VERSION: v0.6.3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: biblioteca
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: FunshiEngine/funshiengineopengl
           ref: ${{ env.MOTOR_VERSION }}
@@ -103,7 +103,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure -V
       - name: Guardar las escenas generadas
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: escenas-motor
           path: escenas
