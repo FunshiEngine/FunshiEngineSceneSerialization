@@ -19,6 +19,10 @@ Lee y escribe 20 componentes: `Transform`, `Color`, `Model`, `Material`, `Sprite
 `ImagenUI`, `PanelUI`, `TextoUI` y `BotonUI`) y `EfectoPantalla`. Los demás componentes del motor se conservan
 como un bloque de bytes sin tocar, así que cargar y guardar una escena nunca pierde datos.
 
+`Material` se escribe en la versión 3 (`FMtC`) salvo que sea doble cara (`dobleCara`, en JSON
+`doubleSided`): ahí sale en la versión 4 (`FMtD`), que agrega un byte de banderas. Así un material
+común queda idéntico al de antes y lo leen también los motores anteriores.
+
 `PropiedadesEscena` va solo en la raíz (`ObjectN0.db`) y es su último componente: luz ambiente, niebla,
 gravedad y fondo 2D. Su bloque lleva marca, versión y largo, así que los campos que agregue una versión
 nueva se saltan al leer.

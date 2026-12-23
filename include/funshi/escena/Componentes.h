@@ -63,6 +63,9 @@ struct Material {
     std::string mapaEmision;
     float uvEscala[2] = {1.f, 1.f};
     float uvDesplazamiento[2] = {0.f, 0.f};
+    // Doble cara: el motor no descarta sus caras traseras aunque el proyecto
+    // tenga prendido ese descarte (hojas, telas, planos vistos de los dos lados).
+    bool dobleCara = false;
 };
 
 struct SpriteRenderer {

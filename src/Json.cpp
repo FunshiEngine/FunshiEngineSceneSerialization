@@ -243,6 +243,7 @@ void visitar(Campos& c, Material& d) {
     c.texto("emissionMap", d.mapaEmision);
     c.numeros("uvScale", d.uvEscala, 2);
     c.numeros("uvOffset", d.uvDesplazamiento, 2);
+    c.booleano("doubleSided", d.dobleCara);
 }
 
 void visitar(Campos& c, SpriteRenderer& d) {
