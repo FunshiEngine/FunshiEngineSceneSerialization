@@ -54,6 +54,10 @@ constexpr std::uint32_t kVersionUI = 1;
 constexpr char kMaterialV1[4] = {'F', 'M', 't', 'A'};
 constexpr char kMaterialV2[4] = {'F', 'M', 't', 'B'};
 constexpr char kMaterialV3[4] = {'F', 'M', 't', 'C'};
+// v4 = v3 + un byte de banderas (bit 0: doble cara). Solo se escribe si hay
+// alguna bandera: un material sin doble cara sigue saliendo en v3, identico
+// byte a byte, y lo leen tambien los motores anteriores.
+constexpr char kMaterialV4[4] = {'F', 'M', 't', 'D'};
 constexpr char kSpriteV1[4] = {'F', 'S', 'p', '1'};
 constexpr char kSpriteV2[4] = {'F', 'S', 'p', '2'};
 constexpr char kCuboV2[4] = {'F', 'C', 'b', '2'};
@@ -95,7 +99,7 @@ std::string leerRutaTextura(Lector& in) {
 }
 
 void escribirMaterial(Escritor& out, const Material& m) {
-    out.crudo(kMaterialV3, 4);
+    out.crudo(m.dobleCara ? kMaterialV4 : kMaterialV3, 4);
     out.f32s(m.ambiente, 4);
     out.f32s(m.difuso, 4);
     out.f32s(m.especular, 4);
@@ -107,10 +111,12 @@ void escribirMaterial(Escritor& out, const Material& m) {
     out.cadena32(m.mapaEmision);
     out.f32s(m.uvEscala, 2);
     out.f32s(m.uvDesplazamiento, 2);
+    if (m.dobleCara) out.u8(1u);
 }
 
 void leerMaterial(Lector& in, Material& m) {
-    const bool v3 = siguenLos4(in, kMaterialV3);
+    const bool v4 = siguenLos4(in, kMaterialV4);
+    const bool v3 = v4 || siguenLos4(in, kMaterialV3);
     const bool v2 = !v3 && siguenLos4(in, kMaterialV2);
     const bool v1 = !v3 && !v2 && siguenLos4(in, kMaterialV1);
     if (v1 || v2 || v3) in.u32();
@@ -125,6 +131,7 @@ void leerMaterial(Lector& in, Material& m) {
     m.mapaEmision.clear();
     m.uvEscala[0] = m.uvEscala[1] = 1.f;
     m.uvDesplazamiento[0] = m.uvDesplazamiento[1] = 0.f;
+    m.dobleCara = false;
     if (v2 || v3) {
         m.mapaDifuso = leerRutaTextura(in);
         m.mapaEspecular = leerRutaTextura(in);
@@ -136,6 +143,7 @@ void leerMaterial(Lector& in, Material& m) {
             if (m.uvEscala[0] == 0.f) m.uvEscala[0] = 1.f;
             if (m.uvEscala[1] == 0.f) m.uvEscala[1] = 1.f;
         }
+        if (v4) m.dobleCara = (in.u8() & 1u) != 0;
     } else if (v1) {
         m.mapaDifuso = leerRutaTextura(in);
     }

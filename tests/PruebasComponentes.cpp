@@ -70,6 +70,8 @@ PRUEBA(componentes_ida_y_vuelta_con_valores) {
     m.uvEscala[0] = 4.f;
     m.uvDesplazamiento[1] = 0.25f;
     VERIFICAR(idaYVuelta(m));
+    m.dobleCara = true;
+    VERIFICAR(idaYVuelta(m));
 
     SpriteRenderer s;
     s.textura = "Sprites/heroe.png";
@@ -186,7 +188,39 @@ PRUEBA(componentes_material_versiones) {
         VERIFICAR_IGUAL(m.uvEscala[0], 1.f);
         VERIFICAR_IGUAL(m.uvEscala[1], 3.f);
         VERIFICAR_IGUAL(m.uvDesplazamiento[0], 0.5f);
+        VERIFICAR(!m.dobleCara);
     }
+    {  // FMtD: v3 + banderas (bit 0 = doble cara)
+        Escritor out;
+        out.crudo("FMtD", 4);
+        base(out);
+        for (int i = 0; i < 4; ++i) out.cadena32("");
+        const float uv[4] = {1, 1, 0, 0};
+        out.f32s(uv, 4);
+        out.u8(1u);
+        bool ok = false, fin = false;
+        const Material m = leerComo<Material>(out.tomar(), &ok, &fin);
+        VERIFICAR(ok && fin);
+        VERIFICAR(m.dobleCara);
+    }
+}
+
+// Un material sin doble cara se sigue escribiendo en v3 (FMtC), identico al de
+// antes: lo leen tambien los motores anteriores. Con doble cara sale FMtD.
+PRUEBA(componentes_material_v3_sin_doble_cara) {
+    Material m;
+    Escritor out;
+    escribirDatos(out, DatosComponente{m});
+    const Bytes b = out.tomar();
+    VERIFICAR(b.size() >= 4);
+    VERIFICAR(std::string(b.begin(), b.begin() + 4) == "FMtC");
+
+    m.dobleCara = true;
+    Escritor out2;
+    escribirDatos(out2, DatosComponente{m});
+    const Bytes b2 = out2.tomar();
+    VERIFICAR(std::string(b2.begin(), b2.begin() + 4) == "FMtD");
+    VERIFICAR_IGUAL(b2.size(), b.size() + 1);
 }
 
 PRUEBA(componentes_camara_vieja) {
