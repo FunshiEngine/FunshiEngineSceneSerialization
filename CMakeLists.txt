@@ -26,6 +26,14 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
 else()
     set(_funshi_escena_principal OFF)
 endif()
+# Como proyecto principal se compila en C++17 exacto. Va antes de crear los
+# targets: CMAKE_CXX_STANDARD solo se aplica a los que se crean despues, y un
+# compilador que use C++20 por defecto cambia el tipo de path::u8string().
+if(_funshi_escena_principal)
+    set(CMAKE_CXX_STANDARD 17)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    set(CMAKE_CXX_EXTENSIONS OFF)
+endif()
 option(FUNSHI_ESCENA_TESTS "Compilar las pruebas" ${_funshi_escena_principal})
 option(FUNSHI_ESCENA_ASAN "Compilar con AddressSanitizer y UBSan (GCC/Clang)" OFF)
 set(FUNSHI_ESCENA_NLOHMANN_INCLUDE "" CACHE PATH
@@ -46,11 +54,6 @@ add_library(funshi_escena
 add_library(funshi::escena ALIAS funshi_escena)
 
 target_compile_features(funshi_escena PUBLIC cxx_std_17)
-if(_funshi_escena_principal)
-    set(CMAKE_CXX_STANDARD 17)
-    set(CMAKE_CXX_STANDARD_REQUIRED ON)
-    set(CMAKE_CXX_EXTENSIONS OFF)
-endif()
 target_include_directories(funshi_escena PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>)
