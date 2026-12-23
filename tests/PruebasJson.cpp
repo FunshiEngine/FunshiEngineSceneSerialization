@@ -60,6 +60,19 @@ PRUEBA(json_alias_del_cli) {
     VERIFICAR_IGUAL(std::get<Light>(l).cuadratica, 0.25f);
 }
 
+PRUEBA(json_rigidbody_capas) {
+    DatosComponente r = RigidBody{};
+    VERIFICAR_OK(aplicarJson(json{{"layer", 3}, {"ccd", 1}, {"canSleep", false}}, r));
+    const RigidBody& rb = std::get<RigidBody>(r);
+    VERIFICAR_IGUAL(static_cast<int>(rb.capa), 3);
+    VERIFICAR_IGUAL(static_cast<int>(rb.ccd), 1);
+    VERIFICAR(!rb.puedeDormir);
+    // Fuera de rango: error y sin cambios.
+    VERIFICAR(!aplicarJson(json{{"layer", 32}}, r).ok());
+    VERIFICAR(!aplicarJson(json{{"ccd", 3}}, r).ok());
+    VERIFICAR_IGUAL(static_cast<int>(std::get<RigidBody>(r).capa), 3);
+}
+
 PRUEBA(json_collider_anidado) {
     Resultado<DatosComponente> d =
         componenteDesdeJson(json{{"type", "CubeCollider"},

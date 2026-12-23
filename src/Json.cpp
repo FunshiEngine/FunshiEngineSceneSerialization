@@ -85,6 +85,18 @@ public:
               });
     }
 
+    // Entero chico acotado a [0, maximo].
+    void enteroChico(const char* clave, std::uint8_t& v, std::uint8_t maximo) {
+        campo(clave, "integer 0.." + std::to_string(maximo), [&](json& j) { j = v; },
+              [&](const json& j) {
+                  if (!j.is_number_integer()) return false;
+                  const auto x = j.get<std::int64_t>();
+                  if (x < 0 || x > maximo) return false;
+                  v = static_cast<std::uint8_t>(x);
+                  return true;
+              });
+    }
+
     void numeros(const char* clave, float* v, std::size_t n) {
         campo(clave, "number[" + std::to_string(n) + "]",
               [&](json& j) {
@@ -298,6 +310,9 @@ void visitar(Campos& c, RigidBody& d) {
     c.booleanos("freezePosition", d.congelarPosicion, 3);
     c.booleanos("freezeRotation", d.congelarRotacion, 3);
     c.booleano("sensor", d.sensor);
+    c.enteroChico("layer", d.capa, 31);
+    c.enteroChico("ccd", d.ccd, 2);  // 0 apagado, 1 siempre, 2 automatico
+    c.booleano("canSleep", d.puedeDormir);
 }
 
 void visitarCollider(Campos& c, Collider& d) {

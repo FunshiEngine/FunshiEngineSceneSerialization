@@ -118,6 +118,11 @@ struct RigidBody {
     bool congelarPosicion[3] = {false, false, false};
     bool congelarRotacion[3] = {false, false, false};
     bool sensor = false;
+    // v4 (solo se escribe si alguno no es el de por defecto: un motor viejo
+    // rechaza una version que no conoce).
+    std::uint8_t capa = 0;        // capa de colision, 0..31
+    std::uint8_t ccd = 0;         // 0 apagado, 1 siempre, 2 automatico
+    bool puedeDormir = true;
 };
 
 // Parte comun de los colisionadores. `transformPadre` es la copia del

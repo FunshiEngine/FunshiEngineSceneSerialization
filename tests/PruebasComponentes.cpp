@@ -297,6 +297,46 @@ PRUEBA(componentes_rigidbody_versiones) {
     }
 }
 
+PRUEBA(componentes_rigidbody_v4_condicional) {
+    // Sin capa, ccd ni dormir cambiados se sigue escribiendo v3 (un motor
+    // viejo la lee).
+    RigidBody r;
+    r.sensor = true;
+    Escritor out;
+    escribirDatos(out, DatosComponente{r});
+    const Bytes b = out.tomar();
+    VERIFICAR(b.size() >= 8);
+    VERIFICAR_IGUAL(static_cast<int>(b[4]), 3);
+
+    r.capa = 5;
+    r.ccd = 2;
+    r.puedeDormir = false;
+    Escritor out2;
+    escribirDatos(out2, DatosComponente{r});
+    const Bytes b2 = out2.tomar();
+    VERIFICAR_IGUAL(static_cast<int>(b2[4]), 4);
+    VERIFICAR_IGUAL(b2.size(), b.size() + 3);
+    VERIFICAR(idaYVuelta(r));
+
+    bool ok = false, fin = false;
+    const RigidBody leido = leerComo<RigidBody>(b2, &ok, &fin);
+    VERIFICAR(ok && fin);
+    VERIFICAR_IGUAL(static_cast<int>(leido.capa), 5);
+    VERIFICAR_IGUAL(static_cast<int>(leido.ccd), 2);
+    VERIFICAR(!leido.puedeDormir);
+    VERIFICAR(leido.sensor);
+
+    const RigidBody v3 = leerComo<RigidBody>(b, &ok, &fin);
+    VERIFICAR(ok && fin);
+    VERIFICAR_IGUAL(static_cast<int>(v3.capa), 0);
+    VERIFICAR(v3.puedeDormir);
+
+    Bytes malo = b2;
+    malo[malo.size() - 3] = 40;  // capa fuera de rango
+    leerComo<RigidBody>(malo, &ok);
+    VERIFICAR(!ok);
+}
+
 PRUEBA(componentes_cubo_viejo) {
     // Sin "FCb2" ni marca de collider: radio y dos Transform viejos.
     Escritor out;

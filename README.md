@@ -23,6 +23,10 @@ como un bloque de bytes sin tocar, así que cargar y guardar una escena nunca pi
 `doubleSided`): ahí sale en la versión 4 (`FMtD`), que agrega un byte de banderas. Así un material
 común queda idéntico al de antes y lo leen también los motores anteriores.
 
+`RigidBody` se escribe en la versión 3 salvo que tenga capa de colisión (`capa`, 0..31), CCD (`ccd`:
+0 apagado, 1 siempre, 2 automático) o no pueda dormir (`puedeDormir`); ahí sale en la versión 4, con
+esos tres campos al final. En JSON son `layer`, `ccd` y `canSleep`.
+
 `PropiedadesEscena` va solo en la raíz (`ObjectN0.db`) y es su último componente: luz ambiente, niebla,
 gravedad y fondo 2D. Su bloque lleva marca, versión y largo, así que los campos que agregue una versión
 nueva se saltan al leer.
