@@ -31,7 +31,9 @@ constexpr std::uint32_t kMarcaTransform = 0x54524632u;   // "TRF2"
 constexpr std::uint32_t kMarcaCamara = 0x43414D32u;      // "CAM2"
 constexpr std::uint32_t kVersionCamara = 2;
 constexpr std::uint32_t kMarcaRigidBody = 0x32444252u;   // "RBD2"
-constexpr std::uint32_t kVersionRigidBody = 3;
+constexpr std::uint32_t kVersionRigidBody = 4;
+// Ultima version sin los campos de v4: la que se escribe si quedan por defecto.
+constexpr std::uint32_t kVersionRigidBodySinCapas = 3;
 constexpr std::uint32_t kMarcaCollider = 0x324C4F43u;    // "COL2"
 constexpr std::uint32_t kVersionCollider = 1;
 constexpr std::uint32_t kMarcaScript = 0x31535346u;      // "FSS1"
@@ -529,9 +531,14 @@ void leerAudio(Lector& in, AudioSource& a) {
 
 // ---- RigidBody ----
 
+bool rigidBodyUsaV4(const RigidBody& r) {
+    return r.capa != 0 || r.ccd != 0 || !r.puedeDormir;
+}
+
 void escribirRigidBody(Escritor& out, const RigidBody& r) {
+    const bool v4 = rigidBodyUsaV4(r);
     out.u32(kMarcaRigidBody);
-    out.u32(kVersionRigidBody);
+    out.u32(v4 ? kVersionRigidBody : kVersionRigidBodySinCapas);
     out.booleano(r.activo);
     out.f32(r.masa);
     out.f32s(r.posicion, 3);
@@ -542,6 +549,11 @@ void escribirRigidBody(Escritor& out, const RigidBody& r) {
     for (bool b : r.congelarPosicion) out.booleano(b);
     for (bool b : r.congelarRotacion) out.booleano(b);
     out.booleano(r.sensor);
+    if (v4) {
+        out.u8(r.capa);
+        out.u8(r.ccd);
+        out.booleano(r.puedeDormir);
+    }
 }
 
 void leerRigidBody(Lector& in, RigidBody& r) {
@@ -573,6 +585,16 @@ void leerRigidBody(Lector& in, RigidBody& r) {
         for (bool& b : r.congelarPosicion) b = in.booleano();
         for (bool& b : r.congelarRotacion) b = in.booleano();
         r.sensor = version >= 3 ? in.booleano() : false;
+        if (version >= 4) {
+            r.capa = in.u8();
+            r.ccd = in.u8();
+            r.puedeDormir = in.booleano();
+            if (r.capa > 31 || r.ccd > 2) in.fallar("RigidBody v4 con capa o ccd fuera de rango");
+        } else {
+            r.capa = porDefecto.capa;
+            r.ccd = porDefecto.ccd;
+            r.puedeDormir = porDefecto.puedeDormir;
+        }
         return;
     }
     r.activo = true;
