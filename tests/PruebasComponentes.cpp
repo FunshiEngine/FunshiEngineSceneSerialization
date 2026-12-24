@@ -420,7 +420,7 @@ PRUEBA(componentes_nombres) {
     VERIFICAR_IGUAL(nombreSimpleTipo("struct funshi::Light"), std::string("Light"));
     VERIFICAR_IGUAL(nombreSimpleTipo("Camera"), std::string("CameraComponent"));
     VERIFICAR_IGUAL(tiposSoportados().size(), 20u);
-    VERIFICAR_IGUAL(tiposDelMotor().size(), 36u);
+    VERIFICAR_IGUAL(tiposDelMotor().size(), 37u);
     DatosComponente d;
     VERIFICAR(!componentePorDefecto("Skybox", d));
     VERIFICAR(componentePorDefecto("class CubeCollider", d));
