@@ -364,7 +364,7 @@ std::string nombreSimpleTipo(const std::string& nombre);
 bool componentePorDefecto(const std::string& tipo, DatosComponente& salida);
 // Nombres de tipo que la biblioteca sabe leer y escribir.
 const std::vector<std::string>& tiposSoportados();
-// Nombres de todos los componentes que registra el motor v0.6.3 (los
+// Nombres de todos los componentes que registra el motor v0.6.39 (los
 // soportados y los que la biblioteca todavia guarda como bloque opaco).
 const std::vector<std::string>& tiposDelMotor();
 
